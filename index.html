@@ -645,7 +645,19 @@ var camFrom = { p: CAM.lamp.p.clone(), l: CAM.lamp.l.clone() }, camTo = CAM.lamp
 var camBase = CAM.lamp.p.clone(), zoomCur = 1, zoomTarget = 1;
 camera.position.copy(CAM.lamp.p); camera.lookAt(CAM.lamp.l);
 function camGo(name) {
+  if (camTo !== CAM[name]) setZoom(1);   // 換場景時縮放回到 1 倍
   camFrom = { p: camBase.clone(), l: camLook.clone() }; camTo = CAM[name]; camT = 0;
+}
+/* 依下方面板高度調整取景：場景中心移到面板上方的可見區，必要時鏡頭拉遠 */
+var viewShift = 0, autoFit = 1;
+function updateFraming() {
+  var pn = $('panel'), ph = pn ? pn.offsetHeight : 0, hud = 56;
+  var visible = Math.max(120, H - ph - hud);
+  var tShift = (ph - hud) / 2;
+  var tFit = clamp((H * 0.62) / visible, 1, 1.45);
+  viewShift += (tShift - viewShift) * 0.15;
+  autoFit += (tFit - autoFit) * 0.15;
+  camera.setViewOffset(W, H, 0, viewShift, W, H);
 }
 function setZoom(z) {
   zoomTarget = clamp(z, 0.45, 1.8);
@@ -1129,8 +1141,7 @@ function showTemple() {
   if (!tSel) tSel = { tian: 0, shou: 0, ge: 0, fu: 0, yin: 0 };
   var pend = pendingThanks().length;
   var h = tabsHtml() + '<div class="lore" style="background:rgba(140,60,20,.22);color:#f1dfc0">' +
-    (pend ? '你有 <b>' + pend + '</b> 個實現的願望還沒還願。燒 6 點以上金紙還願，精靈會高興。' : '燒天金、壽金敬天謝神。') +
-    '<br>燒銀紙是普渡好兄弟：一次 5 張以上，陰德 +1（每日一次）。</div><div class="papers">';
+    (pend ? '有 <b>' + pend + '</b> 個願望待還願（燒 6 點以上）。' : '燒金紙敬天謝神；') + '銀紙 5 張以上普渡，陰德 +1。</div><div class="papers">';
   for (var i = 0; i < PAPER_KEYS.length; i++) {
     var k = PAPER_KEYS[i];
     h += '<div class="paper' + (k === 'yin' ? ' yin' : '') + '"><div class="nm">' + PAPER[k].name + '</div><div class="cnt">' + tSel[k] + '</div><div class="st">剩 ' + S.papers[k] + '</div>' +
@@ -1432,7 +1443,8 @@ function loop() {
     camBase.lerp(camTo.p, 0.08);
   }
   zoomCur += (zoomTarget - zoomCur) * Math.min(1, dt * 10);
-  camera.position.copy(camBase).sub(camLook).multiplyScalar(zoomCur).add(camLook);
+  updateFraming();
+  camera.position.copy(camBase).sub(camLook).multiplyScalar(zoomCur * autoFit).add(camLook);
   camera.lookAt(camLook);
 
   rubHeat = Math.max(0, rubHeat - dt * 0.35);
