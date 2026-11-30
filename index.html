@@ -76,7 +76,7 @@ background:#e8c16a;color:#2a1a40;font-family:inherit}
 .deed button{margin-left:auto;padding:6px 12px;border-radius:8px;border:0;background:#e8c16a;color:#2a1a40;font-weight:600;font-family:inherit}
 .deed button:disabled{background:#555;color:#aaa}
 .lore{font-size:14px;line-height:1.7;color:#d6e0ea;background:rgba(40,70,100,.25);border-radius:12px;padding:10px 12px}
-#zoomCtl{position:fixed;right:10px;top:34%;display:flex;flex-direction:column;gap:8px;z-index:6}
+#zoomCtl{position:fixed;right:10px;bottom:40%;display:flex;flex-direction:row;gap:8px;z-index:8;transition:bottom .2s}
 #zoomCtl button{width:42px;height:42px;border-radius:50%;border:1px solid rgba(232,193,106,.5);background:rgba(20,12,44,.75);color:#f3c96b;font-size:22px;line-height:1;padding:0;font-family:inherit}
 #zoomCtl button:active{background:#e8c16a;color:#2a1a40}
 #zoomCtl #zReset{font-size:16px}
@@ -736,7 +736,7 @@ function burnPanel() {
   var done = burnCtx.n - burnQ.length - (held ? 1 : 0);
   render('<div class="hint">把金紙從紙架<b>一張張拖進金爐</b>，點一下也能投</div>' +
     '<div class="meter"><i style="width:' + Math.round(done / burnCtx.n * 100) + '%"></i></div>' +
-    '<div class="stat" style="text-align:center">已投入 ' + done + ' / ' + burnCtx.n + '　（兩指可縮放畫面）</div>' +
+    '<div class="stat" style="text-align:center">已投入 ' + done + ' / ' + burnCtx.n + '</div>' +
     (burnQ.length ? '<div class="row"><button class="btn ghost" data-act="allIn">剩下的全部投入</button></div>' : ''));
 }
 function burnChanged() {
@@ -759,7 +759,14 @@ var tab = 'wish';
 var quote = null, offer = null, busy = false;
 var waterReady = true;
 
-function render(html) { $('panel').innerHTML = html; }
+function render(html) { $('panel').innerHTML = html; placeZoom(); }
+/* 縮放鈕永遠貼在下方面板的上緣，不會被面板蓋住 */
+function placeZoom() {
+  var pn = $('panel'), z = $('zoomCtl');
+  if (!pn || !z) return;
+  z.style.bottom = (pn.offsetHeight + 6) + 'px';
+}
+setInterval(placeZoom, 600);
 function tabsHtml() {
   var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['deeds', '善行'], ['codex', '圖鑑']];
   var h = '<div class="tabs">';
@@ -1450,7 +1457,7 @@ function loop() {
 
 window.addEventListener('resize', function () {
   W = window.innerWidth; H = window.innerHeight;
-  renderer.setSize(W, H); camera.aspect = W / H; fitCamera();
+  renderer.setSize(W, H); camera.aspect = W / H; fitCamera(); placeZoom();
 });
 
 /* ================= 開始 ================= */
