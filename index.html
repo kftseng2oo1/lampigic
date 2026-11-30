@@ -560,35 +560,112 @@ var waterGroup = new THREE.Group(); waterGroup.position.set(WATER_X, 0, -1);
   var shore = new THREE.Mesh(new THREE.RingGeometry(4.5, 5.2, 48), new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 1 }));
   shore.rotation.x = -Math.PI / 2; shore.position.y = 0.015; waterGroup.add(shore);
 })();
+/* 大水狀（造形依 jun8 口湖牽䔲的大䔲）：三層彩繪轉筒＋紅黃彩布裙＋燈圈＋竹架旗幡 */
 var shuizhuang = new THREE.Group();
+var WZ = { rotor: null, murals: [], skirts: [], leds: [], flags: [], light: null, halo: null, crown: null };
 (function () {
-  var layers = ['#f2e6c8', '#d8c08a', '#c93b2b', '#e8c16a', '#2f6b4f', '#f2e6c8', '#3b5a8e'];
-  var y = 0.25;
-  for (var i = 0; i < layers.length; i++) {
-    var hgt = 0.34, rad = 0.42 - i * 0.02;
-    var tex = canvasTex(256, 64, (function (col, idx) {
-      return function (x, w, h) {
-        x.fillStyle = col; x.fillRect(0, 0, w, h);
-        x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2;
-        for (var k = 0; k < 8; k++) { x.beginPath(); x.moveTo(k * 32 + 4, 6); x.lineTo(k * 32 + 16, h - 6); x.lineTo(k * 32 + 28, 6); x.stroke(); }
-        if (idx === 3) { x.fillStyle = '#8e1a12'; x.font = 'bold 34px serif'; x.fillText('超 度 往 生', 30, 46); }
-      };
-    })(layers[i], i));
-    var m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad + 0.02, hgt, 24, 1, true), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 }));
-    m.position.y = y + hgt / 2; shuizhuang.add(m);
-    var rim = new THREE.Mesh(new THREE.TorusGeometry(rad + 0.01, 0.012, 6, 24), new THREE.MeshStandardMaterial({ color: 0xe8c16a }));
-    rim.rotation.x = Math.PI / 2; rim.position.y = y + hgt; shuizhuang.add(rim);
-    y += hgt;
+  var g = shuizhuang, rotor = new THREE.Group(); g.add(rotor); WZ.rotor = rotor;
+  function waves(x, w, h, base, hi) {
+    if (base) { x.fillStyle = base; x.fillRect(0, 0, w, h); }
+    for (var k = 0; k < 90; k++) {
+      var cx = Math.random() * w, cy = Math.random() * h, r = 18 + Math.random() * 46;
+      x.strokeStyle = hi; x.globalAlpha = 0.35 + Math.random() * 0.4; x.lineWidth = 3 + Math.random() * 4;
+      x.beginPath(); x.arc(cx, cy, r, Math.PI * (0.9 + Math.random() * 0.3), Math.PI * 2.2); x.stroke();
+      x.beginPath(); x.arc(cx + r * 0.3, cy, r * 0.5, Math.PI, Math.PI * 2.1); x.stroke();
+    }
+    x.globalAlpha = 1;
   }
-  var top = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.8 }));
-  top.position.y = y + 0.25; shuizhuang.add(top);
-  var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a2a }));
-  pole.position.y = y + 0.6; shuizhuang.add(pole);
-  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.25, 24), new THREE.MeshStandardMaterial({ color: 0x5a3a24 }));
-  base.position.y = 0.125; shuizhuang.add(base);
+  var low = canvasTex(1024, 512, function (x, w, h) {   // 下層：浪中先民
+    waves(x, w, h, '#1f4f8a', '#9fd0f0');
+    for (var k = 0; k < 26; k++) {
+      var cx = 30 + (k % 13) * 78 + (k > 12 ? 39 : 0), cy = k > 12 ? 300 : 180, r = 22 + Math.random() * 6;
+      x.fillStyle = '#e8bf95'; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#1a1410'; x.beginPath(); x.arc(cx, cy - 6, r, Math.PI * 1.05, Math.PI * 1.95); x.fill();
+      x.fillStyle = '#2a1a10'; x.fillRect(cx - 9, cy + 2, 4, 4); x.fillRect(cx + 5, cy + 2, 4, 4);
+      x.fillStyle = '#2a5f9a'; x.beginPath(); x.ellipse(cx, cy + r + 14, r * 1.4, 18, 0, 0, Math.PI * 2); x.fill();
+    }
+    x.globalAlpha = 0.9; x.fillStyle = '#163c6e'; x.fillRect(0, 380, w, 132); x.globalAlpha = 1;
+    for (var i = 0; i < w; i += 60) { x.strokeStyle = '#a8d8f6'; x.lineWidth = 4; x.beginPath(); x.arc(i + 30, 400, 28, Math.PI, 0); x.stroke(); }
+  });
+  var mid = canvasTex(512, 256, function (x, w, h) {   // 中層：暗流與點點魂光
+    var gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#13213f'); gr.addColorStop(1, '#0a1226');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(140,180,255,.18)'; x.lineWidth = 2;
+    for (var k = 0; k < 14; k++) { var y0 = Math.random() * h; x.beginPath(); for (var i = 0; i <= w; i += 8) x.lineTo(i, y0 + Math.sin(i * 0.03 + k) * 10); x.stroke(); }
+    for (k = 0; k < 120; k++) { x.fillStyle = 'rgba(220,235,255,' + (0.3 + Math.random() * 0.6) + ')'; x.beginPath(); x.arc(Math.random() * w, Math.random() * h, 0.8 + Math.random() * 1.6, 0, 7); x.fill(); }
+  });
+  var top = canvasTex(1024, 512, function (x, w, h) {   // 上層：浪頭與引魂神祇
+    waves(x, w, h, '#5aa7e0', '#ffffff');
+    [260, 760].forEach(function (cx) {
+      x.fillStyle = '#f2e6d8'; x.beginPath(); x.moveTo(cx - 40, 470); x.quadraticCurveTo(cx - 30, 220, cx, 170); x.quadraticCurveTo(cx + 30, 220, cx + 40, 470); x.fill();
+      x.fillStyle = '#e8bf95'; x.beginPath(); x.arc(cx, 150, 26, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#c03a2a'; x.fillRect(cx - 42, 300, 84, 10);
+      x.strokeStyle = '#ffd98a'; x.lineWidth = 4; x.beginPath(); x.arc(cx, 150, 40, 0, Math.PI * 2); x.stroke();
+    });
+  });
+  function mk(tex, rTop, rBot, h, y, flow) {
+    tex.wrapS = THREE.RepeatWrapping;
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 40, 1, true),
+      new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, roughness: 0.7, side: THREE.DoubleSide }));
+    m.position.y = y; rotor.add(m); WZ.murals.push({ tex: tex, flow: flow, mat: m.material }); return m;
+  }
+  var plinth = new THREE.MeshStandardMaterial({ color: 0x8a8378, roughness: 0.9 });
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 0.6, 8), plinth); base.position.y = 0.3; g.add(base);
+  var ring = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.2, 0.35, 32), new THREE.MeshStandardMaterial({ color: 0x1f5a4a, roughness: 0.7 })); ring.position.y = 0.78; g.add(ring);
+  mk(low, 1.0, 1.0, 1.9, 1.9, 0.8);
+  mk(mid, 0.97, 1.0, 1.9, 3.8, -0.25);
+  mk(top, 0.9, 0.97, 1.65, 5.57, -0.6);
+  var lid = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), new THREE.MeshStandardMaterial({ color: 0x2a3a5a })); lid.rotation.x = -Math.PI / 2; lid.position.y = 6.4; rotor.add(lid);
+  var skirt = canvasTex(1024, 128, function (x, w, h) {   // 彩布裙：紅黃相間、下緣波浪
+    x.clearRect(0, 0, w, h);
+    for (var i = 0; i < 16; i++) {
+      x.fillStyle = i % 2 ? '#f2c230' : '#e02a22';
+      x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64 + 64, 0); x.lineTo(i * 64 + 64, 80);
+      for (var k = 3; k >= 0; k--) x.arc(i * 64 + k * 16 + 8, 84, 8, 0, Math.PI);
+      x.closePath(); x.fill();
+    }
+    x.fillStyle = '#ffd96a'; x.fillRect(0, 0, w, 8);
+  });
+  [[1.9, 1.12], [3.8, 1.1], [6.4, 1.04]].forEach(function (q) {
+    var sk = new THREE.Mesh(new THREE.CylinderGeometry(q[1], q[1] + 0.12, 0.55, 40, 1, true),
+      new THREE.MeshStandardMaterial({ map: skirt, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: skirt, emissiveIntensity: 0.3 }));
+    sk.position.y = q[0] - 0.2; rotor.add(sk); WZ.skirts.push(sk);
+    var led = new THREE.Mesh(new THREE.TorusGeometry(q[1] + 0.02, 0.035, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
+    led.rotation.x = Math.PI / 2; led.position.y = q[0] + 0.07; rotor.add(led); WZ.leds.push(led);
+  });
+  var bamboo = new THREE.MeshStandardMaterial({ color: 0x3e6a34, roughness: 0.7 });
+  var flagCols = [0xe0281e, 0xf2c230, 0x5a4aa8];
+  for (var k = 0; k < 6; k++) {
+    var a = k / 6 * Math.PI * 2, x = Math.cos(a) * 1.3, z = Math.sin(a) * 1.3;
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 8.6, 6), bamboo); pole.position.set(x, 4.9, z); g.add(pole);
+    if (k % 2 === 0) {
+      var fl = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55), new THREE.MeshStandardMaterial({ color: flagCols[k / 2], side: THREE.DoubleSide, emissive: flagCols[k / 2], emissiveIntensity: 0.25 }));
+      fl.position.set(x + 0.45, 8.8, z); g.add(fl); WZ.flags.push(fl);
+    }
+  }
+  [2.0, 3.9, 6.5].forEach(function (y) { var tr = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.025, 6, 36), bamboo); tr.rotation.x = Math.PI / 2; tr.position.y = y; g.add(tr); });
+  WZ.light = new THREE.PointLight(0xffc070, 1.2, 9); WZ.light.position.set(0, 4.2, 1.8); g.add(WZ.light);
+  var glow = dotTex('rgba(255,230,180,1)', 'rgba(255,190,110,.35)');
+  WZ.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffc070, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  WZ.halo.scale.set(6.5, 9, 1); WZ.halo.position.set(0, 4.2, -0.4); g.add(WZ.halo);
+  WZ.crown = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffc070, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  WZ.crown.scale.set(2.4, 2.4, 1); WZ.crown.position.set(0, 6.6, 0); g.add(WZ.crown);
 })();
-shuizhuang.position.set(0, 0, 1.2);
+shuizhuang.scale.setScalar(0.42);
+shuizhuang.position.set(0, 0, 0.6);
 waterGroup.add(shuizhuang);
+function updateShuizhuang(dt, t) {
+  WZ.rotor.rotation.y = waterSpin;
+  for (var i = 0; i < WZ.murals.length; i++) WZ.murals[i].tex.offset.x = (t * WZ.murals[i].flow * 0.02) % 1;
+  for (i = 0; i < WZ.skirts.length; i++) WZ.skirts[i].scale.set(1 + Math.sin(t * 2 + i) * 0.015, 1, 1 + Math.cos(t * 2 + i) * 0.015);
+  for (i = 0; i < WZ.flags.length; i++) { WZ.flags[i].rotation.y = Math.sin(t * 2.3 + i * 1.7) * 0.35; WZ.flags[i].scale.x = 1 + Math.sin(t * 3.1 + i) * 0.08; }
+  var pulse = 1 + Math.sin(t * 2.2) * 0.06, spinGlow = Math.min(1, Math.abs(waterVel) * 0.15);   // 轉得越快越亮
+  for (i = 0; i < WZ.murals.length; i++) WZ.murals[i].mat.emissiveIntensity = (0.35 + spinGlow * 0.5) * pulse;
+  for (i = 0; i < WZ.leds.length; i++) WZ.leds[i].material.color.setHSL(0.09, 1, 0.55 + 0.15 * Math.sin(t * 3 + i));
+  WZ.light.intensity = (1.0 + spinGlow) * pulse;
+  WZ.halo.material.opacity = (0.3 + spinGlow * 0.3) * pulse;
+  WZ.crown.material.opacity = (0.5 + spinGlow * 0.4) * pulse;
+}
 scene.add(waterGroup);
 
 /* 岸邊燭光 */
@@ -795,7 +872,7 @@ var CAM = {
   genie:   { p: new THREE.Vector3(0.6, 2.3, 7.4), l: new THREE.Vector3(0.6, 1.45, 0) },
   furnace: { p: new THREE.Vector3(TEMPLE_X, 2.0, 6.0), l: new THREE.Vector3(TEMPLE_X, 1.45, 0) },
   furnaceClose: { p: new THREE.Vector3(TEMPLE_X + 0.3, 1.3, 2.35), l: new THREE.Vector3(TEMPLE_X, 0.98, -0.1) },
-  water:   { p: new THREE.Vector3(WATER_X + 0.8, 3.0, 7.8), l: new THREE.Vector3(WATER_X, 1.5, 0) }
+  water:   { p: new THREE.Vector3(WATER_X + 1.2, 2.6, 7.6), l: new THREE.Vector3(WATER_X, 1.9, -0.4) }
 };
 var camFrom = { p: CAM.lamp.p.clone(), l: CAM.lamp.l.clone() }, camTo = CAM.lamp, camT = 1, camLook = CAM.lamp.l.clone();
 var camBase = CAM.lamp.p.clone(), zoomCur = 1, zoomTarget = 1;
@@ -866,7 +943,7 @@ cv.addEventListener('pointermove', function (e) {
     onRub();
   }
   if (mode === 'water' && waterDrag) {
-    var c = shuizhuang.localToWorld(new THREE.Vector3(0, 1.4, 0)).project(camera);
+    var c = shuizhuang.localToWorld(new THREE.Vector3(0, 4, 0)).project(camera);
     var cx = (c.x + 1) / 2 * W, cy = (1 - c.y) / 2 * H, rx = e.clientX - cx, ry = e.clientY - cy;
     var dv = dx * 0.012;
     if (rx * rx + ry * ry > 40 * 40) {   // 繞圈：用手指相對水狀中心的角度變化
@@ -1776,8 +1853,7 @@ function loop() {
   if (Math.random() < 0.1) { var ch = furnace.localToWorld(CHIMNEY_TOP.clone()); emit(TEX.smoke, ch, new THREE.Vector3(rnd(0.2), 0.5, 0), 2, 0.3, false); }
 
   if (!waterDrag) { waterVel *= 0.95; if (Math.abs(waterVel) > 0.05) { var a = waterVel * dt; waterSpin += a; if (mode === 'water') turnWater(Math.abs(a)); } }
-  shuizhuang.rotation.y = waterSpin;
-  for (i = 0; i < shuizhuang.children.length; i++) shuizhuang.children[i].rotation.y = i % 4 === 0 ? Math.sin(elapsed + i) * 0.05 : shuizhuang.children[i].rotation.y;
+  updateShuizhuang(dt, elapsed);
   for (i = 0; i < candles.length; i++) candles[i].scale.setScalar(1 + Math.sin(elapsed * 9 + i * 2) * 0.15);
   waterGroup.userData.water.material.color.setHSL(0.58, 0.5, 0.2 + Math.sin(elapsed * 0.8) * 0.02);
 
