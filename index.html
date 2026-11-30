@@ -195,14 +195,57 @@ function pickVoice() {
   for (i = 0; i < vs.length; i++) { if (/^zh/i.test(vs[i].lang)) { zhVoice = vs[i]; return; } }
 }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+var speakT;
 function speak(text, solemn) {
   if (!S.voice || !window.speechSynthesis) return;
   try {
-    speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text);
-    u.lang = 'zh-TW'; if (zhVoice) u.voice = zhVoice;
-    u.rate = solemn ? 0.85 : 1.0; u.pitch = solemn ? 0.9 : 0.75;
-    speechSynthesis.speak(u);
+    var go = function () {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-TW'; if (zhVoice) u.voice = zhVoice;
+      u.rate = solemn ? 0.85 : 1.0; u.pitch = solemn ? 0.9 : 0.75; u.volume = 1;
+      speechSynthesis.speak(u);
+    };
+    clearTimeout(speakT);
+    // iOS：cancel 後立刻 speak 常會被吞掉，稍等一下再唸
+    if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); speakT = setTimeout(go, 120); }
+    else go();
+  } catch (e) {}
+}
+
+/* ---- iOS 音訊解鎖：第一次觸碰時先「唸」一段無聲語音、啟動 AudioContext ---- */
+var actx = null, audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { actx = new AC(); var b = actx.createBuffer(1, 1, 22050), src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(0); }
+  } catch (e) {}
+  try { if (window.speechSynthesis) { var u = new SpeechSynthesisUtterance('　'); u.volume = 0; u.lang = 'zh-TW'; speechSynthesis.speak(u); } } catch (e) {}
+}
+['pointerdown', 'touchend', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && actx && actx.state === 'suspended') { try { actx.resume(); } catch (e) {} } });
+
+/* 精靈現身音效：煙霧呼嘯 + 上行的魔法鈴音 */
+function sfxSummon() {
+  if (!actx || !S.voice) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    var t0 = actx.currentTime;
+    var len = actx.sampleRate * 1.6, nb = actx.createBuffer(1, len, actx.sampleRate), d = nb.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+    var ns = actx.createBufferSource(); ns.buffer = nb;
+    var bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(300, t0); bp.frequency.exponentialRampToValueAtTime(2400, t0 + 1.2);
+    var ng = actx.createGain(); ng.gain.setValueAtTime(0, t0); ng.gain.linearRampToValueAtTime(0.35, t0 + 0.3); ng.gain.linearRampToValueAtTime(0, t0 + 1.6);
+    ns.connect(bp); bp.connect(ng); ng.connect(actx.destination); ns.start(t0);
+    var notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568];
+    for (var k = 0; k < notes.length; k++) {
+      var o = actx.createOscillator(), g = actx.createGain(), st = t0 + 0.6 + k * 0.11;
+      o.type = 'sine'; o.frequency.value = notes[k];
+      g.gain.setValueAtTime(0, st); g.gain.linearRampToValueAtTime(0.18, st + 0.02); g.gain.exponentialRampToValueAtTime(0.001, st + 1.4);
+      o.connect(g); g.connect(actx.destination); o.start(st); o.stop(st + 1.5);
+    }
   } catch (e) {}
 }
 var bubbleT;
@@ -757,7 +800,7 @@ function onRub() {
   if (rub >= RUB_NEED && mode === 'rub') summon();
 }
 function summon() {
-  mode = 'summoning'; buzz([30, 40, 60]);
+  mode = 'summoning'; buzz([30, 40, 60]); sfxSummon();
   render('<div class="hint">燈在發燙…有東西要出來了</div>');
   if (S.giftDay !== today()) {
     S.giftDay = today(); S.papers.fu += 10; S.papers.ge += 3; save(); updateHud();
@@ -1420,7 +1463,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
