@@ -311,12 +311,13 @@ var carpetTex = canvasTex(512, 512, function (x, w) {
     x.beginPath(); x.moveTo(c + Math.cos(a) * 60, c + Math.sin(a) * 60); x.lineTo(c + Math.cos(a) * 240, c + Math.sin(a) * 240); x.stroke();
   }
 });
-var carpet = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.95 }));
+var carpet = new THREE.Mesh(new THREE.RingGeometry(0.001, 2.2, 96, 24), new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.95, emissive: 0xffffff, emissiveMap: carpetTex, emissiveIntensity: 0 }));
+var carpetBase = carpet.geometry.attributes.position.array.slice(0);
 carpet.rotation.x = -Math.PI / 2; carpet.position.y = 0.01; scene.add(carpet);
 
 /* 矮几 */
 var table = new THREE.Group();
-var tTop = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.12, 40), new THREE.MeshStandardMaterial({ color: 0x5a2e1a, roughness: 0.6 }));
+var tTop = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.12, 40), new THREE.MeshStandardMaterial({ color: 0x5a2e1a, roughness: 0.6, emissive: 0xffb347, emissiveIntensity: 0 }));
 tTop.position.y = 0.55; table.add(tTop);
 for (var li = 0; li < 4; li++) {
   var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.5, 10), new THREE.MeshStandardMaterial({ color: 0x3e1e10 }));
@@ -357,7 +358,9 @@ var lamp = new THREE.Group();
 lamp.position.set(-0.15, 0.61, 0); lamp.rotation.y = -0.35;
 scene.add(lamp);
 var spoutTipLocal = new THREE.Vector3(1.12, 0.7, 0);
+lamp.updateMatrixWorld(true);
 function spoutWorld() { return lamp.localToWorld(spoutTipLocal.clone()); }
+var genieAnchor = spoutWorld();   // 精靈固定在燈靜止時的燈口位置，神燈升空轉動時精靈不跟著甩
 
 /* ---------- 金爐（六角彩繪金亭） ---------- */
 var furnace = new THREE.Group();
@@ -744,14 +747,21 @@ var particles = [];
 function emit(tex, pos, vel, life, size, additive) {
   var m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive === false ? THREE.NormalBlending : THREE.AdditiveBlending });
   var sp = new THREE.Sprite(m); sp.position.copy(pos); sp.scale.setScalar(size); scene.add(sp);
-  particles.push({ s: sp, v: vel, life: life, max: life, size: size });
+  particles.push({ s: sp, v: vel, life: life, max: life, size: size, grav: emit.grav || 0, spin: emit.spin || 0 });
+  return sp;
 }
+function emitG(tex, pos, vel, life, size, grav, additive) { emit.grav = grav; var r = emit(tex, pos, vel, life, size, additive); emit.grav = 0; return r; }
 function rnd(a) { return (Math.random() - 0.5) * a; }
 function updateParticles(dt) {
   for (var i = particles.length - 1; i >= 0; i--) {
     var p = particles[i]; p.life -= dt;
     if (p.life <= 0) { scene.remove(p.s); p.s.material.dispose(); particles.splice(i, 1); continue; }
+    if (p.grav) {
+      p.v.y -= p.grav * dt;
+      if (p.s.position.y < 0.06 && p.v.y < 0) { p.v.y = -p.v.y * 0.42; p.v.x *= 0.6; p.v.z *= 0.6; if (Math.abs(p.v.y) > 0.3) celTink(); }   // 落在地毯上彈跳
+    }
     p.s.position.addScaledVector(p.v, dt);
+    if (p.spin) p.s.material.rotation += p.spin * dt;
     var k = p.life / p.max;
     p.s.material.opacity = k < 0.3 ? k / 0.3 : 1;
     p.s.scale.setScalar(p.size * (1.6 - k * 0.6));
@@ -874,11 +884,168 @@ function updateSouls(dt) {
   }
 }
 
+/* ================= 願望達成慶典：神燈升空旋轉、光柱、法陣、飛毯波浪、彩環、依願望類型噴出 ================= */
+function iconTex(draw) { return canvasTex(64, 64, draw); }
+var CTEX = {
+  coin: iconTex(function (x) { var g = x.createRadialGradient(26, 24, 4, 32, 32, 28); g.addColorStop(0, '#fff3b0'); g.addColorStop(0.5, '#f2c230'); g.addColorStop(1, '#a8740c'); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 26, 0, 7); x.fill(); x.strokeStyle = '#8a5a00'; x.lineWidth = 3; x.beginPath(); x.arc(32, 32, 20, 0, 7); x.stroke(); x.fillStyle = '#7a4a00'; x.fillRect(26, 26, 12, 12); }),
+  heart: iconTex(function (x) { x.fillStyle = '#ff5d8f'; x.beginPath(); x.moveTo(32, 54); x.bezierCurveTo(4, 34, 10, 8, 32, 22); x.bezierCurveTo(54, 8, 60, 34, 32, 54); x.fill(); x.fillStyle = 'rgba(255,255,255,.6)'; x.beginPath(); x.arc(22, 24, 5, 0, 7); x.fill(); }),
+  star: iconTex(function (x) { x.fillStyle = '#ffe066'; x.beginPath(); for (var i = 0; i < 10; i++) { var r = i % 2 ? 11 : 27, a = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.closePath(); x.fill(); }),
+  leaf: iconTex(function (x) { x.fillStyle = '#5bd16b'; x.beginPath(); x.ellipse(32, 32, 12, 26, 0.6, 0, 7); x.fill(); x.strokeStyle = '#2a7a3a'; x.lineWidth = 2; x.beginPath(); x.moveTo(18, 48); x.lineTo(46, 16); x.stroke(); }),
+  lotus: iconTex(function (x) { x.fillStyle = '#ff9ec4'; for (var i = -2; i <= 2; i++) { x.save(); x.translate(32, 46); x.rotate(i * 0.45); x.beginPath(); x.ellipse(0, -16, 7, 17, 0, 0, 7); x.fill(); x.restore(); } x.fillStyle = '#ffe066'; x.beginPath(); x.arc(32, 44, 5, 0, 7); x.fill(); }),
+  purple: iconTex(function (x) { var g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(200,120,255,.9)'); g.addColorStop(0.5, 'rgba(90,200,90,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); })
+};
+/* 法陣 */
+var circleTex = canvasTex(1024, 1024, function (x, w) {
+  var c = w / 2; x.strokeStyle = '#ffd34d'; x.fillStyle = '#ffd34d';
+  [480, 452, 330, 300, 170].forEach(function (r, i) { x.lineWidth = i % 2 ? 3 : 8; x.beginPath(); x.arc(c, c, r, 0, 7); x.stroke(); });
+  var words = '福祿壽喜財吉祥如意平安'; x.font = 'bold 58px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (var i = 0; i < words.length; i++) { var a = i / words.length * Math.PI * 2; x.save(); x.translate(c + Math.cos(a) * 392, c + Math.sin(a) * 392); x.rotate(a + Math.PI / 2); x.fillText(words[i], 0, 0); x.restore(); }
+  var tri = ['111', '011', '101', '001', '110', '010', '100', '000'];   // 八卦
+  for (i = 0; i < 8; i++) {
+    var b = i / 8 * Math.PI * 2; x.save(); x.translate(c + Math.cos(b) * 236, c + Math.sin(b) * 236); x.rotate(b + Math.PI / 2);
+    for (var k = 0; k < 3; k++) { if (tri[i][k] === '1') x.fillRect(-36, -22 + k * 18, 72, 9); else { x.fillRect(-36, -22 + k * 18, 30, 9); x.fillRect(6, -22 + k * 18, 30, 9); } }
+    x.restore();
+  }
+  x.lineWidth = 5; x.beginPath(); for (i = 0; i <= 6; i++) { var d = i / 6 * Math.PI * 2 - Math.PI / 2; x.lineTo(c + Math.cos(d) * 160, c + Math.sin(d) * 160); } x.stroke();
+  x.beginPath(); for (i = 0; i <= 6; i++) { var e = i / 6 * Math.PI * 2 + Math.PI / 2; x.lineTo(c + Math.cos(e) * 160, c + Math.sin(e) * 160); } x.stroke();
+});
+var magicCircle = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({ map: circleTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffd34d }));
+magicCircle.rotation.x = -Math.PI / 2; magicCircle.position.set(-0.15, 0.03, 0); scene.add(magicCircle);
+/* 光柱 */
+var beamTex = canvasTex(8, 256, function (x, w, h) { var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.6, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,.95)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.12, 6, 32, 1, true), new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: 0xffd34d }));
+beam.visible = false; scene.add(beam);
+/* 地毯彩環 */
+var carpetRings = [], ringCols = [0xffd34d, 0xff6a3d, 0x46cdb8, 0xff5d8f, 0xffd34d];
+for (var ri = 0; ri < 5; ri++) {
+  var rr = 0.45 + ri * 0.42;
+  var rm = new THREE.Mesh(new THREE.RingGeometry(rr, rr + 0.07, 64), new THREE.MeshBasicMaterial({ color: ringCols[ri], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  rm.rotation.x = -Math.PI / 2; rm.position.y = 0.035; rm.userData.r = rr; scene.add(rm); carpetRings.push(rm);
+}
+var CEL = null, celBaseRotY = -0.35;
+var CAT_FX = { wealth: 'coin', love: 'heart', study: 'star', wisdom: 'star', health: 'leaf', career: 'star', merit: 'lotus', other: 'star' };
+var CAT_COL = { wealth: 0xffd34d, love: 0xff7aa8, study: 0x9fd0ff, wisdom: 0xc8a0ff, health: 0x7fe08a, career: 0xffb347, merit: 0x9fc4ff, other: 0xffd34d };
+function celebrate(kind, cat) {
+  cat = CAT_FX[cat] ? cat : 'other';
+  CEL = { t: 0, kind: kind, cat: cat, dur: kind === 'twist' ? 3.2 : kind === 'small' ? 3 : kind === 'ending' ? 9 : 6.2 };
+  var col = kind === 'twist' ? 0xb070ff : CAT_COL[cat];
+  beam.material.color.setHex(col); magicCircle.material.color.setHex(kind === 'twist' ? 0x9a6aff : col);
+  beam.visible = kind !== 'small';
+  if (kind === 'twist') sfxTwist(); else sfxFanfare(kind === 'ending');
+  if (kind !== 'small') camGo('celebrate');
+  buzz(kind === 'twist' ? [60, 40, 60] : [30, 30, 30, 30, 80]);
+}
+function smooth01(a, b, t) { var k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }
+var carpetPos = carpet.geometry.attributes.position, tinkT = 0;
+function celTink() {
+  if (!actx || !S.voice || performance.now() - tinkT < 60) return; tinkT = performance.now();
+  try { var t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.value = 2200 + Math.random() * 900; g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.13); } catch (e) {}
+}
+function sfxFanfare(big) {
+  if (!actx || !S.voice) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    var t0 = actx.currentTime, notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1568, 2093];
+    for (var i = 0; i < notes.length; i++) {
+      var o = actx.createOscillator(), g = actx.createGain(), st = t0 + i * (big ? 0.16 : 0.12);
+      o.type = i % 2 ? 'triangle' : 'sine'; o.frequency.value = notes[i];
+      g.gain.setValueAtTime(0, st); g.gain.linearRampToValueAtTime(0.16, st + 0.02); g.gain.exponentialRampToValueAtTime(0.001, st + 1.2);
+      o.connect(g); g.connect(actx.destination); o.start(st); o.stop(st + 1.3);
+    }
+  } catch (e) {}
+}
+function sfxTwist() {
+  if (!actx || !S.voice) return;
+  try {
+    var t = actx.currentTime;
+    for (var i = 0; i < 3; i++) {
+      var o = actx.createOscillator(), g = actx.createGain(), st = t + i * 0.42;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(320 - i * 60, st); o.frequency.exponentialRampToValueAtTime(140 - i * 25, st + 0.38);
+      var f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+      g.gain.setValueAtTime(0.12, st); g.gain.exponentialRampToValueAtTime(0.001, st + 0.4);
+      o.connect(f); f.connect(g); g.connect(actx.destination); o.start(st); o.stop(st + 0.42);
+    }
+  } catch (e) {}
+}
+function updateCelebration(dt) {
+  var lift = 0, spinV = 0, tiltZ = 0, amp = 0, beamOp = 0, circleOp = 0, tableGlow = 0;
+  if (CEL) {
+    CEL.t += dt; var t = CEL.t, d = CEL.dur;
+    if (CEL.kind === 'twist') {
+      amp = 0.5 * (1 - smooth01(2.2, 3.2, t));
+      tiltZ = Math.sin(t * 38) * 0.12 * (1 - smooth01(0.8, 1.2, t)) + smooth01(1.0, 1.35, t) * 1.25 - smooth01(2.0, 2.5, t) * 1.25;
+      lift = Math.max(0, Math.sin(Math.min(t, 1) * Math.PI)) * 0.15;
+      beamOp = t < 0.6 ? Math.abs(Math.sin(t * 30)) * 0.5 : 0;
+      circleOp = 0.35 * (1 - smooth01(1.5, 3.0, t));
+      if (Math.random() < 0.5 && t < 2.2) emit(CTEX.purple, spoutWorld(), new THREE.Vector3(rnd(0.5), 0.5 + Math.random() * 0.5, rnd(0.5)), 1.4, 0.45, false);
+      if (t > 1.3 && t < 1.4) buzz(50);
+    } else {
+      var e = CEL.kind === 'small' ? 0.4 : 1;
+      lift = (smooth01(0, 1, t) - smooth01(d - 1.8, d - 0.4, t)) * 0.75 * e;
+      spinV = (smooth01(0.6, 1.6, t) - smooth01(d - 2.6, d - 1.2, t)) * 7 * e;
+      tiltZ = Math.sin(t * 2.6) * 0.14 * e;
+      amp = (smooth01(0.2, 1, t) - smooth01(d - 1.6, d, t)) * e;
+      beamOp = (smooth01(0.8, 1.4, t) - smooth01(d - 2.4, d - 1.2, t)) * 0.85;
+      circleOp = smooth01(0.3, 1.2, t) - smooth01(d - 1.2, d, t);
+      tableGlow = amp;
+      var sp = spoutWorld(), fx = CTEX[CAT_FX[CEL.cat]];
+      if (t > 1 && t < d - 1.6 && CEL.kind !== 'small') {
+        var n = CEL.cat === 'wealth' ? 2 : 1;
+        for (var i = 0; i < n; i++) {
+          if (CEL.cat === 'wealth') { var sc = emitG(fx, sp, new THREE.Vector3(rnd(2.6), 2.2 + Math.random() * 1.6, rnd(2.6)), 3.2, 0.16, 5.5, false); }
+          else if (Math.random() < 0.6) { emit.spin = rnd(3); emit(fx, sp.clone().add(new THREE.Vector3(rnd(0.4), 0, rnd(0.4))), new THREE.Vector3(rnd(1.4), 0.6 + Math.random() * 1.2, rnd(1.4)), 2.8, 0.2, false); emit.spin = 0; }
+        }
+        if (Math.random() < 0.5) emit(TEX.spark, beam.position.clone().add(new THREE.Vector3(rnd(0.8), rnd(4), rnd(0.8))), new THREE.Vector3(0, 0.8, 0), 1, 0.12);
+      }
+    }
+    if (t >= d) { CEL = null; if (mode === 'result') camGo('genie'); }
+  }
+  // 神燈：平常在桌上輕輕浮動；慶典時升空旋轉
+  var idle = mode === 'sleep' ? 0 : 1;
+  lamp.position.y = 0.61 + lift + idle * (0.012 + Math.sin(elapsed * 1.3) * 0.012) + (mode === 'rub' ? Math.sin(elapsed * 30) * rubHeat * 0.008 : 0);
+  var targetY = -0.35 + Math.sin(elapsed * 0.6) * 0.06 * idle;
+  if (spinV > 0.3) celBaseRotY += spinV * dt;
+  else {   // 轉完後就近回到原本的朝向（不倒轉好幾圈）
+    var diff = celBaseRotY - targetY; diff = ((diff + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    celBaseRotY = targetY + diff * (1 - Math.min(1, dt * 2));
+  }
+  lamp.rotation.y = celBaseRotY;
+  lamp.rotation.z = tiltZ + idle * Math.sin(elapsed * 0.9) * 0.02;
+  if (amp > 0.01) goldMat.emissiveIntensity = Math.max(goldMat.emissiveIntensity, 0.25 + amp * 0.6 + Math.sin(elapsed * 8) * 0.1);
+  lampGlow.intensity += amp * 2.5;
+  // 光柱
+  beam.material.opacity = beamOp; beam.visible = beamOp > 0.01;
+  if (beam.visible) { var bp = spoutWorld(); beam.position.set(lamp.position.x + 0.3, bp.y + 3, lamp.position.z); beam.rotation.y += dt * 2; }
+  // 法陣
+  magicCircle.material.opacity = circleOp * 0.9; magicCircle.visible = circleOp > 0.01; magicCircle.rotation.z += dt * (0.4 + amp * 0.8);
+  // 飛毯波浪
+  var arr = carpetPos.array;
+  if (amp > 0.005 || carpet.userData.wavy) {
+    for (var v = 0; v < arr.length; v += 3) {
+      var x = carpetBase[v], y = carpetBase[v + 1], r = Math.sqrt(x * x + y * y);
+      arr[v + 2] = Math.sin(r * 4 - elapsed * 7) * 0.06 * amp * Math.min(1, r / 1.2);
+    }
+    carpetPos.needsUpdate = true; carpet.userData.wavy = amp > 0.005;
+  }
+  carpet.material.emissiveIntensity = amp * (0.35 + Math.sin(elapsed * 6) * 0.1);
+  for (var k = 0; k < carpetRings.length; k++) {
+    var ring = carpetRings[k];
+    ring.position.x = lamp.position.x; ring.position.z = 0;
+    ring.material.opacity = amp * Math.max(0, Math.sin(elapsed * 6 - ring.userData.r * 3)) * 0.8;
+    ring.position.y = 0.035 + Math.sin(ring.userData.r * 4 - elapsed * 7) * 0.06 * amp;
+  }
+  // 桌子：發金光、跟著節奏輕晃
+  tTop.material.emissiveIntensity = tableGlow * (0.4 + Math.sin(elapsed * 9) * 0.2);
+  table.rotation.y = Math.sin(elapsed * 5) * 0.08 * tableGlow;
+  table.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.04 * tableGlow;
+}
+
 /* ================= 鏡頭 ================= */
 var CAM = {
   lamp:    { p: new THREE.Vector3(0.4, 2.3, 5.6), l: new THREE.Vector3(0.4, 1.2, 0) },
   genie:   { p: new THREE.Vector3(0.6, 2.3, 7.4), l: new THREE.Vector3(0.6, 1.45, 0) },
   furnace: { p: new THREE.Vector3(TEMPLE_X, 2.0, 6.0), l: new THREE.Vector3(TEMPLE_X, 1.45, 0) },
+  celebrate: { p: new THREE.Vector3(0.3, 3.3, 8.2), l: new THREE.Vector3(0.1, 1.5, 0) },
   furnaceClose: { p: new THREE.Vector3(TEMPLE_X + 0.3, 1.3, 2.35), l: new THREE.Vector3(TEMPLE_X, 0.98, -0.1) },
   water:   { p: new THREE.Vector3(WATER_X + 1.2, 2.6, 7.6), l: new THREE.Vector3(WATER_X, 1.9, -0.4) }
 };
@@ -1431,7 +1598,7 @@ function burn() {
     if (q.category === 'wealth' && q.weight >= 8) moodDelta -= 1;
     if (bows >= 3 && outcome === 'full') moodDelta += 0.5;
     S.mood = clamp(Math.round((S.mood + moodDelta) * 2) / 2, 0, 10);
-    recordWish(q, outcome, text);
+    lastCat = q.category; recordWish(q, outcome, text);
     showResult(outcome, text, extra, ratio);
     busy = false;
   }, blowRates);
@@ -1448,9 +1615,11 @@ function recordWish(q, outcome, text) {
   save(); updateHud();
 }
 
+var lastCat = 'other';
 function showResult(outcome, text, extra, ratio) {
   counterHide();
   mode = 'result'; camGo('genie');
+  celebrate(outcome === 'twist' ? 'twist' : 'full', outcome === 'merit' ? 'merit' : (quote && quote.category) || lastCat);
   if (outcome === 'full' || outcome === 'merit') { for (var i = 0; i < 40; i++) emit(TEX.spark, genie.position.clone().add(new THREE.Vector3(rnd(1.4), 1 + Math.random() * 1.5, 0.3)), new THREE.Vector3(rnd(1), 0.5 + Math.random(), rnd(0.5)), 1.6, 0.18); buzz(40); }
   say(text, '精靈', false, true);
   var label = outcome === 'twist' ? '照字面實現・猴爪反轉' : outcome === 'merit' ? '以陰德兌現' : '願望完整實現';
@@ -1585,6 +1754,7 @@ function revealPending(pd, rushed) {
   save(); updateHud();
   say((rushed ? '急什麼？好吧，現在就給你。' : '等待的時間到了。') + text, '精靈', false, true);
   toast(rushed ? '願望被催促，只照字面實現' : '封在燈裡的願望揭曉了');
+  if (camTo === CAM.genie || camTo === CAM.lamp) celebrate(rushed ? 'twist' : 'full', 'love');
   if (mode === 'genie') showGenie(true);
 }
 function checkPending() {
@@ -1662,7 +1832,7 @@ function fulfilledCount() { var n = 0; for (var i = 0; i < S.codex.length; i++) 
 function canFree() { return fulfilledCount() >= 7 && S.merit >= 5 && S.mood >= 8; }
 var freeT = -1;
 function startEnding() {
-  mode = 'ending'; busy = true; freeT = 0; camGo('genie');
+  mode = 'ending'; busy = true; freeT = 0; camGo('genie'); celebrate('ending', 'merit');
   S.wishesToday = WISHES_PER_DAY; S.endings += 1;
   S.codex.unshift({ d: today(), w: '讓精靈自由', o: 'full', t: '你把最後一個願望給了精靈。燈空了，夜空多了一顆星。' });
   save(); updateHud();
@@ -1767,7 +1937,7 @@ var ACT = {
     for (var i = 0; i < S.pending.length; i++) if (String(S.pending[i].id) === id) { revealPending(S.pending[i], true); return; }
   },
   payMemory: function () {
-    var q = quote, gone = S.memories.splice(0, q.fragments);
+    var q = quote, gone = S.memories.splice(0, q.fragments); lastCat = q.category;
     S.mood = clamp(S.mood + 0.5, 0, 10);
     var text = q.fulfill + '（你忘了：' + gone.map(function (m) { return m.text; }).join('、') + '）';
     recordWish(q, 'full', text); quote = null;
@@ -1833,12 +2003,12 @@ function loop() {
   goldMat.emissiveIntensity = freeT > 8 ? 0 : 0.05 + rubHeat * 0.6 + (sleeping ? 0 : Math.sin(elapsed * 2) * 0.02 + 0.02);
   lampGlow.intensity = rubHeat * 2.2 + (genieShown > 0.1 ? 0.6 : 0);
   if (mode === 'rub' && rubHeat > 0.3 && Math.random() < rubHeat * 0.4) emit(TEX.smoke, spoutWorld(), new THREE.Vector3(rnd(0.2), 0.5, rnd(0.2)), 1.2, 0.25);
-  lamp.position.y = 0.61 + (mode === 'rub' ? Math.sin(elapsed * 30) * rubHeat * 0.008 : 0);
+  updateCelebration(dt);
 
   genieShown += (genieTarget - genieShown) * Math.min(1, dt * 1.6);
   if (genieShown < 0.02 && genieTarget === 0) genie.visible = false;
   for (var i = 0; i < genieMats.length; i++) genieMats[i].opacity = genieMats[i].userData.baseOpacity * genieShown;
-  var sp = spoutWorld();
+  var sp = genieAnchor;
   genie.position.set(sp.x + 0.25, sp.y + 0.35 + genieShown * 0.25 + Math.sin(elapsed * 1.5) * 0.06, sp.z + 0.1);
   genie.scale.setScalar(0.25 + genieShown * 0.5);
   if (freeT >= 0) {
@@ -1908,7 +2078,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
