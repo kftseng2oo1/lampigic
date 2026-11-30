@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120c2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="神燈精靈">
+<title>神燈精靈</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#120c2a;color:#f6ead0;
+font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+.hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;
+display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none;z-index:5}
+.chip{background:rgba(20,12,44,.72);border:1px solid rgba(232,193,106,.35);border-radius:999px;
+padding:4px 10px;font-size:13px;white-space:nowrap;pointer-events:auto}
+.chip b{color:#f3c96b;font-weight:600}
+.hud .spacer{flex:1}
+.iconbtn{background:rgba(20,12,44,.72);border:1px solid rgba(232,193,106,.35);color:#f6ead0;
+border-radius:999px;font-size:13px;padding:4px 10px;pointer-events:auto}
+#bubble{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 52px);transform:translateX(-50%);
+width:min(92vw,520px);background:rgba(255,248,230,.95);color:#2a1a40;border-radius:16px;
+padding:12px 16px;font-size:16px;line-height:1.6;box-shadow:0 6px 24px rgba(0,0,0,.35);
+opacity:0;transition:opacity .35s;pointer-events:none;z-index:6}
+#bubble.show{opacity:1}
+#bubble .who{font-size:12px;color:#8a5a1a;font-weight:600;margin-bottom:2px}
+#bubble.solemn{background:rgba(230,238,246,.95);color:#1d2a3a}
+#bubble.solemn .who{color:#3a5570}
+.panel{position:fixed;left:0;right:0;bottom:0;z-index:7;
+padding:12px 14px calc(env(safe-area-inset-bottom) + 12px);
+background:linear-gradient(180deg,rgba(18,12,42,0) 0,rgba(18,12,42,.92) 24px,rgba(18,12,42,.97));
+max-height:62vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tab{flex:1;padding:8px 0;border-radius:10px;border:1px solid rgba(232,193,106,.3);
+background:rgba(255,255,255,.04);color:#e9dcbc;font-size:14px}
+.tab.on{background:#e8c16a;color:#2a1a40;font-weight:600;border-color:#e8c16a}
+.hint{text-align:center;font-size:15px;color:#e9dcbc;margin:6px 0 10px}
+.meter{height:10px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;margin:0 auto 6px;max-width:420px}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#e8c16a,#ff8a3d);transition:width .1s}
+textarea{width:100%;min-height:64px;border-radius:12px;border:1px solid rgba(232,193,106,.4);
+background:rgba(255,255,255,.06);color:#fff;font-size:16px;padding:10px;font-family:inherit;resize:none;
+-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{flex:1;min-width:96px;padding:12px 10px;border-radius:12px;border:0;font-size:16px;font-weight:600;
+background:#e8c16a;color:#2a1a40;font-family:inherit}
+.btn.ghost{background:transparent;color:#e8c16a;border:1px solid #e8c16a}
+.btn.red{background:#c0392b;color:#fff}
+.btn:disabled{opacity:.4}
+.quote{background:rgba(255,255,255,.06);border:1px solid rgba(232,193,106,.35);border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.6}
+.quote .price{font-size:20px;color:#f3c96b;font-weight:700}
+.papers{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.paper{border-radius:10px;padding:6px 2px;text-align:center;background:rgba(255,255,255,.05);border:1px solid rgba(232,193,106,.25);font-size:12px}
+.paper .nm{font-size:14px;font-weight:600;color:#f3c96b}
+.paper.yin .nm{color:#c8d3e0}
+.paper .cnt{font-size:18px;font-weight:700;margin:2px 0}
+.paper .st{color:#b8a98a}
+.paper .pm{display:flex;justify-content:center;gap:4px;margin-top:4px}
+.paper .pm button{width:30px;height:30px;border-radius:8px;border:1px solid rgba(232,193,106,.4);background:rgba(255,255,255,.06);color:#fff;font-size:18px;padding:0}
+.stat{font-size:13px;color:#cbbd9c;margin-top:8px;line-height:1.6}
+.list{font-size:14px;line-height:1.55}
+.entry{border-bottom:1px solid rgba(232,193,106,.18);padding:8px 2px}
+.entry .t{color:#b8a98a;font-size:12px}
+.entry .w{color:#f3c96b;font-weight:600}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;margin-left:6px;vertical-align:1px}
+.tag.full{background:#2e7d4f}.tag.twist{background:#8e3b2f}.tag.merit{background:#2f5a8e}
+.deed{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:6px;font-size:15px}
+.deed button{margin-left:auto;padding:6px 12px;border-radius:8px;border:0;background:#e8c16a;color:#2a1a40;font-weight:600;font-family:inherit}
+.deed button:disabled{background:#555;color:#aaa}
+.lore{font-size:14px;line-height:1.7;color:#d6e0ea;background:rgba(40,70,100,.25);border-radius:12px;padding:10px 12px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 50%);transform:translateX(-50%);
+background:rgba(0,0,0,.78);color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;
+transition:opacity .3s;pointer-events:none;z-index:9;text-align:center;max-width:80vw}
+#toast.show{opacity:1}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#120c2a;z-index:20;font-size:18px;color:#e8c16a}
+</style>
+</head>
+<body>
+<div id="loading">神燈甦醒中…</div>
+<div id="stage"></div>
+<div class="hud">
+  <span class="chip">金紙 <b id="hPaper">0</b></span>
+  <span class="chip">陰德 <b id="hMerit">0</b></span>
+  <span class="chip">精靈 <b id="hMood">平和</b></span>
+  <span class="chip">今日願望 <b id="hWish">0/3</b></span>
+  <span class="spacer"></span>
+  <button class="iconbtn" id="btnVoice">🔊</button>
+</div>
+<div id="bubble"><div class="who" id="bWho">精靈</div><div id="bText"></div></div>
+<div class="panel" id="panel"></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ================= 設定 ================= */
+var ARCAR = 'https://arcar.kftseng2oo1.workers.dev/v1/messages';
+var MODELS = ['claude-sonnet-4-5', 'claude-haiku-4-5'];
+var SAVE_KEY = 'lampigic_v1';
+var WISHES_PER_DAY = 3;
+var WATER_PER_DAY = 3;
+var WATER_TURNS = 7;
+var RUB_NEED = 1400;
+
+var PAPER = {
+  tian: { name: '天金', val: 10, color: '#f0c24a', desc: '大願：事業、健康' },
+  shou: { name: '壽金', val: 6,  color: '#e9b23c', desc: '中願' },
+  ge:   { name: '刈金', val: 3,  color: '#e1a43a', desc: '日常小願' },
+  fu:   { name: '福金', val: 1,  color: '#d99a3a', desc: '最常用' },
+  yin:  { name: '銀紙', val: 0,  color: '#c8d3e0', desc: '給陰界的' }
+};
+var PAPER_KEYS = ['tian', 'shou', 'ge', 'fu', 'yin'];
+var DEEDS = [
+  { id: 'call',  text: '打電話問候一位家人', gift: { shou: 1, ge: 2 } },
+  { id: 'help',  text: '幫別人一個小忙',     gift: { shou: 1, ge: 2 } },
+  { id: 'calm',  text: '今天一句抱怨都不說', gift: { ge: 2, fu: 5 } }
+];
+
+/* ================= 存檔 ================= */
+function today() {
+  var d = new Date();
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+function freshSave() {
+  return {
+    papers: { tian: 2, shou: 5, ge: 10, fu: 20, yin: 5 },
+    merit: 0, mood: 5, day: '', wishesToday: 0, waterToday: 0,
+    deeds: [], codex: [], giftDay: '', voice: true
+  };
+}
+var S;
+try { S = JSON.parse(localStorage.getItem(SAVE_KEY)) || freshSave(); } catch (e) { S = freshSave(); }
+if (S.day !== today()) { S.day = today(); S.wishesToday = 0; S.waterToday = 0; S.deeds = []; }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+save();
+
+/* ================= 小工具 ================= */
+function $(id) { return document.getElementById(id); }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+var toastT;
+function toast(msg) {
+  var t = $('toast'); t.textContent = msg; t.className = 'show';
+  clearTimeout(toastT); toastT = setTimeout(function () { t.className = ''; }, 2200);
+}
+function moodName(m) {
+  if (m <= 2) return '惱怒'; if (m <= 4) return '狡猾'; if (m <= 6) return '平和'; if (m <= 8) return '愉快'; return '慷慨';
+}
+function paperTotal() { var n = 0; for (var k in S.papers) n += S.papers[k]; return n; }
+function updateHud() {
+  $('hPaper').textContent = paperTotal();
+  $('hMerit').textContent = S.merit;
+  $('hMood').textContent = moodName(S.mood);
+  $('hWish').textContent = S.wishesToday + '/' + WISHES_PER_DAY;
+  $('btnVoice').textContent = S.voice ? '🔊' : '🔇';
+}
+
+/* 語音 */
+var zhVoice = null;
+function pickVoice() {
+  if (!window.speechSynthesis) return;
+  var vs = speechSynthesis.getVoices();
+  for (var i = 0; i < vs.length; i++) { if (/zh[-_]TW/i.test(vs[i].lang)) { zhVoice = vs[i]; return; } }
+  for (i = 0; i < vs.length; i++) { if (/^zh/i.test(vs[i].lang)) { zhVoice = vs[i]; return; } }
+}
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text, solemn) {
+  if (!S.voice || !window.speechSynthesis) return;
+  try {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW'; if (zhVoice) u.voice = zhVoice;
+    u.rate = solemn ? 0.85 : 1.0; u.pitch = solemn ? 0.9 : 0.75;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+var bubbleT;
+function say(text, who, solemn, stay) {
+  $('bWho').textContent = who || '精靈';
+  $('bText').textContent = text;
+  $('bubble').className = 'show' + (solemn ? ' solemn' : '');
+  speak(text, solemn);
+  clearTimeout(bubbleT);
+  if (!stay) bubbleT = setTimeout(function () { $('bubble').className = solemn ? 'solemn' : ''; }, 9000);
+}
+function hush() { clearTimeout(bubbleT); $('bubble').className = ''; }
+
+/* ================= three.js 場景 ================= */
+var W = window.innerWidth, H = window.innerHeight;
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(W, H);
+renderer.outputEncoding = THREE.sRGBEncoding;
+$('stage').appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120c2a);
+scene.fog = new THREE.Fog(0x120c2a, 14, 34);
+var camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0x8f7bd6, 0x2a1a10, 0.75));
+var keyLight = new THREE.DirectionalLight(0xffe2b0, 1.1); keyLight.position.set(3, 6, 4); scene.add(keyLight);
+var rimLight = new THREE.DirectionalLight(0x6fd6ff, 0.5); rimLight.position.set(-4, 3, -3); scene.add(rimLight);
+var lampGlow = new THREE.PointLight(0xffb347, 0, 6); lampGlow.position.set(0, 1.3, 0.4); scene.add(lampGlow);
+var fireLight = new THREE.PointLight(0xff6a1a, 0, 7); fireLight.position.set(2.6, 1.3, 0.6); scene.add(fireLight);
+
+/* 星空 */
+(function () {
+  var g = new THREE.BufferGeometry(), n = 600, p = new Float32Array(n * 3);
+  for (var i = 0; i < n; i++) {
+    var r = 30 + Math.random() * 10, th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.45;
+    p[i * 3] = r * Math.cos(th) * Math.sin(ph); p[i * 3 + 1] = r * Math.cos(ph) + 2; p[i * 3 + 2] = r * Math.sin(th) * Math.sin(ph) - 6;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff3d0, size: 0.12, fog: false })));
+})();
+
+function canvasTex(w, h, draw) {
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+
+/* 地面與地毯 */
+var ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: 0x2a1c3a, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+var carpetTex = canvasTex(512, 512, function (x, w) {
+  var c = w / 2;
+  var cols = ['#7a1f2b', '#b8862e', '#4a1430', '#2c5a6e', '#7a1f2b', '#d9a441', '#3b0f24'];
+  for (var i = 0; i < cols.length; i++) { x.fillStyle = cols[i]; x.beginPath(); x.arc(c, c, c - i * 34, 0, Math.PI * 2); x.fill(); }
+  x.strokeStyle = '#e8c16a'; x.lineWidth = 3;
+  for (var k = 0; k < 16; k++) {
+    var a = k / 16 * Math.PI * 2;
+    x.beginPath(); x.moveTo(c + Math.cos(a) * 60, c + Math.sin(a) * 60); x.lineTo(c + Math.cos(a) * 240, c + Math.sin(a) * 240); x.stroke();
+  }
+});
+var carpet = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.95 }));
+carpet.rotation.x = -Math.PI / 2; carpet.position.y = 0.01; scene.add(carpet);
+
+/* 矮几 */
+var table = new THREE.Group();
+var tTop = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.12, 40), new THREE.MeshStandardMaterial({ color: 0x5a2e1a, roughness: 0.6 }));
+tTop.position.y = 0.55; table.add(tTop);
+for (var li = 0; li < 4; li++) {
+  var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.5, 10), new THREE.MeshStandardMaterial({ color: 0x3e1e10 }));
+  var la = li / 4 * Math.PI * 2 + Math.PI / 4; leg.position.set(Math.cos(la) * 0.7, 0.25, Math.sin(la) * 0.7); table.add(leg);
+}
+scene.add(table);
+
+/* ---------- 神燈 ---------- */
+var goldMat = new THREE.MeshStandardMaterial({ color: 0xd8a83c, metalness: 0.55, roughness: 0.3, emissive: 0xff9a2e, emissiveIntensity: 0.05 });
+var lamp = new THREE.Group();
+(function () {
+  var pts = [];
+  var prof = [[0, 0], [0.34, 0], [0.38, 0.04], [0.3, 0.07], [0.42, 0.14], [0.6, 0.24], [0.66, 0.32], [0.6, 0.42], [0.42, 0.5], [0.24, 0.54], [0.2, 0.6], [0.24, 0.62], [0.2, 0.64], [0, 0.64]];
+  for (var i = 0; i < prof.length; i++) pts.push(new THREE.Vector2(prof[i][0], prof[i][1]));
+  var body = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), goldMat);
+  body.scale.set(1, 1, 0.78); lamp.add(body);
+  var lid = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), goldMat);
+  lid.position.y = 0.63; lamp.add(lid);
+  var fin = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), goldMat); fin.position.y = 0.86; lamp.add(fin);
+  var finT = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 12), goldMat); finT.position.y = 0.95; lamp.add(finT);
+  var spoutCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.5, 0.32, 0), new THREE.Vector3(0.8, 0.36, 0), new THREE.Vector3(1.0, 0.48, 0), new THREE.Vector3(1.12, 0.64, 0)
+  ]);
+  var spoutG = new THREE.TubeGeometry(spoutCurve, 24, 0.07, 14, false);
+  var pos = spoutG.attributes.position, v = new THREE.Vector3();
+  for (var j = 0; j < pos.count; j++) {
+    v.fromBufferAttribute(pos, j);
+    var t = clamp((v.x - 0.5) / 0.62, 0, 1), s = 1.6 - t * 0.8, cy = spoutCurve.getPoint(t).y;
+    pos.setY(j, cy + (v.y - cy) * s); pos.setZ(j, v.z * s);
+  }
+  spoutG.computeVertexNormals();
+  lamp.add(new THREE.Mesh(spoutG, goldMat));
+  var tip = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 20), goldMat);
+  tip.position.set(1.12, 0.65, 0); tip.rotation.x = Math.PI / 2; lamp.add(tip);
+  var handle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 10, 28, Math.PI * 1.3), goldMat);
+  handle.position.set(-0.6, 0.36, 0); handle.rotation.z = Math.PI * 0.35; lamp.add(handle);
+})();
+lamp.position.set(-0.15, 0.61, 0); lamp.rotation.y = -0.35;
+scene.add(lamp);
+var spoutTipLocal = new THREE.Vector3(1.12, 0.7, 0);
+function spoutWorld() { return lamp.localToWorld(spoutTipLocal.clone()); }
+
+/* ---------- 金爐 ---------- */
+var furnace = new THREE.Group();
+(function () {
+  var red = new THREE.MeshStandardMaterial({ color: 0x8e2a1e, roughness: 0.7 });
+  var dark = new THREE.MeshStandardMaterial({ color: 0x3a1a12, roughness: 0.9 });
+  var gold = new THREE.MeshStandardMaterial({ color: 0xc99a3a, metalness: 0.5, roughness: 0.4 });
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.2, 8), dark); base.position.y = 0.1; furnace.add(base);
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 1.0, 8), red); body.position.y = 0.7; furnace.add(body);
+  var mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), new THREE.MeshBasicMaterial({ color: 0x1a0a05 }));
+  mouth.position.set(0, 0.7, 0.53); furnace.add(mouth);
+  furnace.userData.mouth = mouth;
+  var band = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.03, 6, 8), gold); band.rotation.x = Math.PI / 2; band.position.y = 1.18; furnace.add(band);
+  var roof = new THREE.Mesh(new THREE.ConeGeometry(0.82, 0.5, 8), red); roof.position.y = 1.5; furnace.add(roof);
+  var roof2 = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.36, 8), red); roof2.position.y = 1.92; furnace.add(roof2);
+  var pearl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), gold); pearl.position.y = 2.16; furnace.add(pearl);
+  var chim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 10), dark); chim.position.set(0, 1.78, 0); furnace.add(chim);
+})();
+furnace.position.set(2.9, 0, -0.4); furnace.rotation.y = -0.45;
+scene.add(furnace);
+function furnaceMouthWorld() { var v = new THREE.Vector3(0, 0.7, 0.5); return furnace.localToWorld(v); }
+
+/* ---------- 口湖水岸與水狀 ---------- */
+var WATER_X = -9;
+var waterGroup = new THREE.Group(); waterGroup.position.set(WATER_X, 0, -1);
+(function () {
+  var water = new THREE.Mesh(new THREE.CircleGeometry(4.5, 48), new THREE.MeshStandardMaterial({ color: 0x1d3c5a, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.92 }));
+  water.rotation.x = -Math.PI / 2; water.position.y = 0.02; waterGroup.add(water);
+  waterGroup.userData.water = water;
+  var shore = new THREE.Mesh(new THREE.RingGeometry(4.5, 5.2, 48), new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 1 }));
+  shore.rotation.x = -Math.PI / 2; shore.position.y = 0.015; waterGroup.add(shore);
+})();
+var shuizhuang = new THREE.Group();
+(function () {
+  var layers = ['#f2e6c8', '#d8c08a', '#c93b2b', '#e8c16a', '#2f6b4f', '#f2e6c8', '#3b5a8e'];
+  var y = 0.25;
+  for (var i = 0; i < layers.length; i++) {
+    var hgt = 0.34, rad = 0.42 - i * 0.02;
+    var tex = canvasTex(256, 64, (function (col, idx) {
+      return function (x, w, h) {
+        x.fillStyle = col; x.fillRect(0, 0, w, h);
+        x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2;
+        for (var k = 0; k < 8; k++) { x.beginPath(); x.moveTo(k * 32 + 4, 6); x.lineTo(k * 32 + 16, h - 6); x.lineTo(k * 32 + 28, 6); x.stroke(); }
+        if (idx === 3) { x.fillStyle = '#8e1a12'; x.font = 'bold 34px serif'; x.fillText('超 度 往 生', 30, 46); }
+      };
+    })(layers[i], i));
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad + 0.02, hgt, 24, 1, true), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 }));
+    m.position.y = y + hgt / 2; shuizhuang.add(m);
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(rad + 0.01, 0.012, 6, 24), new THREE.MeshStandardMaterial({ color: 0xe8c16a }));
+    rim.rotation.x = Math.PI / 2; rim.position.y = y + hgt; shuizhuang.add(rim);
+    y += hgt;
+  }
+  var top = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.8 }));
+  top.position.y = y + 0.25; shuizhuang.add(top);
+  var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a2a }));
+  pole.position.y = y + 0.6; shuizhuang.add(pole);
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.25, 24), new THREE.MeshStandardMaterial({ color: 0x5a3a24 }));
+  base.position.y = 0.125; shuizhuang.add(base);
+})();
+shuizhuang.position.set(0, 0, 1.2);
+waterGroup.add(shuizhuang);
+scene.add(waterGroup);
+
+/* 岸邊燭光 */
+var candles = [];
+for (var ci = 0; ci < 9; ci++) {
+  var ca = -0.9 + ci * 0.22;
+  var cnd = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc06a }));
+  cnd.position.set(WATER_X + Math.sin(ca) * 4.9, 0.08, -1 + Math.cos(ca) * 4.9);
+  scene.add(cnd); candles.push(cnd);
+}
+var waterLight = new THREE.PointLight(0x9fc4ff, 0.6, 9); waterLight.position.set(WATER_X, 2.5, 1.5); scene.add(waterLight);
+
+/* ---------- 精靈（原創造型：翡翠煙身、金髻、琥珀眼） ---------- */
+var genie = new THREE.Group();
+var genieMats = [];
+function gmat(color, emissive, op) {
+  var m = new THREE.MeshStandardMaterial({ color: color, emissive: emissive, emissiveIntensity: 0.55, roughness: 0.5, transparent: true, opacity: 0 });
+  m.userData.baseOpacity = op; genieMats.push(m); return m;
+}
+var jade = gmat(0x46cdb8, 0x1f8f80, 0.88), jadeDeep = gmat(0x2fa596, 0x137064, 0.8), goldG = gmat(0xf0c24a, 0x8a5a10, 1), eyeM = gmat(0xffc04a, 0xffa020, 1);
+var tailMeshes = [];
+(function () {
+  var torso = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), jade); torso.scale.set(1, 1.15, 0.8); torso.position.y = 0.55; genie.add(torso);
+  var chest = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), jadeDeep); chest.scale.set(1.25, 0.7, 0.8); chest.position.set(0, 0.85, 0.05); genie.add(chest);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 18), jade); head.position.y = 1.35; genie.add(head);
+  var bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), goldG); bun.position.y = 1.68; genie.add(bun);
+  var pin = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 6), goldG); pin.rotation.z = Math.PI / 2.4; pin.position.y = 1.7; genie.add(pin);
+  var band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 8, 28), goldG); band.rotation.x = Math.PI / 2; band.position.y = 1.47; genie.add(band);
+  for (var s = -1; s <= 1; s += 2) {
+    var eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), eyeM); eye.position.set(s * 0.1, 1.38, 0.24); eye.scale.set(1.3, 0.7, 0.6); genie.add(eye);
+    var ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 8), jade); ear.position.set(s * 0.29, 1.4, 0); ear.rotation.z = -s * 1.2; genie.add(ear);
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.01, 6, 14), goldG); ring.position.set(s * 0.33, 1.32, 0.02); genie.add(ring);
+    var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.6, 12), jade);
+    arm.position.set(s * 0.16, 0.78, 0.3); arm.rotation.set(0, 0, s * 1.45); genie.add(arm);
+    var cuff = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 8, 18), goldG); cuff.position.set(-s * 0.15, 0.78, 0.31); cuff.rotation.y = Math.PI / 2; genie.add(cuff);
+    var sh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), jade); sh.position.set(s * 0.42, 0.88, 0.05); genie.add(sh);
+  }
+  var beard = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 10), goldG); beard.rotation.x = Math.PI; beard.position.set(0, 1.12, 0.2); genie.add(beard);
+  for (var k = 0; k < 4; k++) {
+    var tp = [], r0 = 0.4 - k * 0.09, r1 = Math.max(0.03, r0 - 0.11);
+    for (var q = 0; q <= 8; q++) { var tt = q / 8; tp.push(new THREE.Vector2(r0 + (r1 - r0) * tt + Math.sin(tt * Math.PI) * 0.03, -tt * 0.3)); }
+    var seg = new THREE.Mesh(new THREE.LatheGeometry(tp, 24), k % 2 ? jadeDeep : jade);
+    seg.position.y = 0.28 - k * 0.28; genie.add(seg); tailMeshes.push(seg);
+  }
+})();
+genie.visible = false;
+scene.add(genie);
+var genieShown = 0;
+
+/* ---------- 粒子 ---------- */
+function dotTex(inner, outer) {
+  return canvasTex(64, 64, function (x) {
+    var g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, inner); g.addColorStop(0.4, outer); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  });
+}
+var TEX = {
+  smoke: dotTex('rgba(200,255,245,1)', 'rgba(90,200,190,.45)'),
+  fire: dotTex('rgba(255,240,180,1)', 'rgba(255,110,30,.6)'),
+  spark: dotTex('rgba(255,255,220,1)', 'rgba(255,200,80,.5)'),
+  ghost: dotTex('rgba(220,240,255,1)', 'rgba(120,170,255,.5)'),
+  soul: dotTex('rgba(255,255,240,1)', 'rgba(255,230,160,.5)')
+};
+var particles = [];
+function emit(tex, pos, vel, life, size, additive) {
+  var m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive === false ? THREE.NormalBlending : THREE.AdditiveBlending });
+  var sp = new THREE.Sprite(m); sp.position.copy(pos); sp.scale.setScalar(size); scene.add(sp);
+  particles.push({ s: sp, v: vel, life: life, max: life, size: size });
+}
+function rnd(a) { return (Math.random() - 0.5) * a; }
+function updateParticles(dt) {
+  for (var i = particles.length - 1; i >= 0; i--) {
+    var p = particles[i]; p.life -= dt;
+    if (p.life <= 0) { scene.remove(p.s); p.s.material.dispose(); particles.splice(i, 1); continue; }
+    p.s.position.addScaledVector(p.v, dt);
+    var k = p.life / p.max;
+    p.s.material.opacity = k < 0.3 ? k / 0.3 : 1;
+    p.s.scale.setScalar(p.size * (1.6 - k * 0.6));
+  }
+}
+
+/* 飛行的金紙 */
+var flyers = [];
+var paperTexCache = {};
+function paperTex(key) {
+  if (paperTexCache[key]) return paperTexCache[key];
+  var col = PAPER[key].color;
+  paperTexCache[key] = canvasTex(64, 64, function (x) {
+    x.fillStyle = key === 'yin' ? '#9aa6b4' : '#d7b25a'; x.fillRect(0, 0, 64, 64);
+    x.fillStyle = col; x.fillRect(16, 16, 32, 32);
+    x.fillStyle = key === 'yin' ? '#5a6878' : '#a2271a'; x.fillRect(22, 26, 20, 4); x.fillRect(22, 34, 20, 4);
+  });
+  return paperTexCache[key];
+}
+function throwPaper(key, delay, blowOut) {
+  setTimeout(function () {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ map: paperTex(key), side: THREE.DoubleSide, transparent: true }));
+    var from = new THREE.Vector3(1.4 + rnd(0.4), 0.9, 2.2 + rnd(0.3));
+    m.position.copy(from); scene.add(m);
+    flyers.push({ m: m, from: from, to: furnaceMouthWorld(), t: 0, dur: 0.7, blow: blowOut, spin: rnd(12), key: key });
+  }, delay);
+}
+function updateFlyers(dt) {
+  for (var i = flyers.length - 1; i >= 0; i--) {
+    var f = flyers[i]; f.t += dt / f.dur;
+    if (f.blow && f.t > 1 && !f.out) { f.out = true; f.from = f.m.position.clone(); f.to = f.from.clone().add(new THREE.Vector3(1.5 + Math.random(), 1.8, 1 + rnd(2))); f.t = 0; f.dur = 1.2; }
+    if (f.t >= 1) {
+      if (f.out) { scene.remove(f.m); flyers.splice(i, 1); continue; }
+      var mp = furnaceMouthWorld();
+      for (var k = 0; k < 4; k++) emit(f.key === 'yin' ? TEX.ghost : TEX.fire, mp.clone().add(new THREE.Vector3(rnd(0.2), 0.1, 0)), new THREE.Vector3(rnd(0.5), 1 + Math.random(), rnd(0.3)), 0.9, 0.45);
+      fireBoost += 0.35;
+      scene.remove(f.m); flyers.splice(i, 1); continue;
+    }
+    var t = f.t;
+    f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * 0.8;
+    f.m.rotation.x += f.spin * dt; f.m.rotation.z += f.spin * 0.6 * dt;
+  }
+}
+var fireBoost = 0;
+
+/* 魂光 */
+var souls = [];
+function releaseSoul() {
+  var p = waterGroup.localToWorld(new THREE.Vector3(rnd(4), 0.1, rnd(3) - 0.5));
+  var m = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soul, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.position.copy(p); m.scale.setScalar(0.5); scene.add(m);
+  souls.push({ s: m, t: 0, x0: p.x, z0: p.z });
+}
+function updateSouls(dt) {
+  for (var i = souls.length - 1; i >= 0; i--) {
+    var o = souls[i]; o.t += dt;
+    o.s.position.y += dt * 0.6;
+    o.s.position.x = o.x0 + Math.sin(o.t * 1.3) * 0.3;
+    o.s.material.opacity = o.t < 1 ? o.t : Math.max(0, 1 - (o.t - 5) / 2);
+    if (o.t > 7) { scene.remove(o.s); souls.splice(i, 1); }
+  }
+}
+
+/* ================= 鏡頭 ================= */
+var CAM = {
+  lamp:    { p: new THREE.Vector3(0.4, 2.3, 5.6), l: new THREE.Vector3(0.4, 1.2, 0) },
+  genie:   { p: new THREE.Vector3(0.6, 2.3, 7.4), l: new THREE.Vector3(0.6, 1.45, 0) },
+  furnace: { p: new THREE.Vector3(2.0, 2.0, 5.2), l: new THREE.Vector3(2.4, 0.9, 0) },
+  water:   { p: new THREE.Vector3(WATER_X + 0.8, 3.0, 7.8), l: new THREE.Vector3(WATER_X, 1.5, 0) }
+};
+var camFrom = { p: CAM.lamp.p.clone(), l: CAM.lamp.l.clone() }, camTo = CAM.lamp, camT = 1, camLook = CAM.lamp.l.clone();
+camera.position.copy(CAM.lamp.p); camera.lookAt(CAM.lamp.l);
+function camGo(name) {
+  camFrom = { p: camera.position.clone(), l: camLook.clone() }; camTo = CAM[name]; camT = 0;
+}
+function fitCamera() {
+  var aspect = W / H;
+  camera.fov = aspect < 0.7 ? 58 : 45;
+  camera.updateProjectionMatrix();
+}
+fitCamera();
+
+/* ================= 互動：搓燈、轉水狀 ================= */
+var ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+var pointerDown = false, lastX = 0, lastY = 0, rub = 0, rubHeat = 0;
+var waterSpin = 0, waterVel = 0, waterAccum = 0, waterDrag = false;
+function hit(obj, x, y) {
+  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObject(obj, true).length > 0;
+}
+var cv = renderer.domElement;
+cv.addEventListener('pointerdown', function (e) {
+  pointerDown = true; lastX = e.clientX; lastY = e.clientY;
+  if (mode === 'water' && waterReady) waterDrag = hit(shuizhuang, e.clientX, e.clientY) || true;
+});
+cv.addEventListener('pointermove', function (e) {
+  if (!pointerDown) return;
+  var dx = e.clientX - lastX, dy = e.clientY - lastY, d = Math.sqrt(dx * dx + dy * dy);
+  lastX = e.clientX; lastY = e.clientY;
+  if (mode === 'rub' && hit(lamp, e.clientX, e.clientY)) {
+    rub += d; rubHeat = Math.min(1, rubHeat + d / 400);
+    if (Math.random() < 0.3) emit(TEX.spark, lamp.position.clone().add(new THREE.Vector3(rnd(0.8), 0.4 + Math.random() * 0.4, 0.4)), new THREE.Vector3(rnd(0.6), 0.6, 0.3), 0.6, 0.12);
+    if (Math.random() < 0.08) buzz(8);
+    onRub();
+  }
+  if (mode === 'water' && waterDrag) {
+    var dv = dx * 0.012;
+    waterVel = dv / 0.016;
+    turnWater(Math.abs(dv));
+    waterSpin += dv;
+  }
+});
+function up() { pointerDown = false; waterDrag = false; }
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', up);
+
+/* ================= 遊戲狀態 ================= */
+var mode = 'rub';      // rub | genie | quote | offer | result | sleep | water | codex | deeds
+var tab = 'wish';
+var quote = null, offer = null, busy = false;
+var waterReady = true;
+
+function render(html) { $('panel').innerHTML = html; }
+function tabsHtml() {
+  var t = [['wish', '許願'], ['water', '牽水狀'], ['deeds', '善行'], ['codex', '圖鑑']];
+  var h = '<div class="tabs">';
+  for (var i = 0; i < t.length; i++) h += '<button class="tab' + (tab === t[i][0] ? ' on' : '') + '" data-tab="' + t[i][0] + '">' + t[i][1] + '</button>';
+  return h + '</div>';
+}
+$('panel').addEventListener('click', function (e) {
+  var el = e.target;
+  while (el && el !== this && !el.getAttribute('data-act') && !el.getAttribute('data-tab')) el = el.parentNode;
+  if (!el || el === this) return;
+  var tb = el.getAttribute('data-tab');
+  if (tb) { switchTab(tb); return; }
+  var act = el.getAttribute('data-act'), arg = el.getAttribute('data-arg');
+  if (ACT[act]) ACT[act](arg, el);
+});
+$('btnVoice').addEventListener('click', function () {
+  S.voice = !S.voice; save(); updateHud();
+  if (!S.voice && window.speechSynthesis) speechSynthesis.cancel();
+});
+
+function switchTab(t) {
+  tab = t;
+  if (t === 'wish') { if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else if (genieShown > 0.5) showGenie(true); else showRub(); camGo(genieShown > 0.5 ? 'genie' : 'lamp'); }
+  else if (t === 'water') showWater();
+  else if (t === 'deeds') { mode = 'deeds'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showDeeds(); }
+  else if (t === 'codex') { mode = 'codex'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showCodex(); }
+}
+
+/* ---- 搓燈 ---- */
+function showRub() {
+  mode = 'rub'; tab = 'wish';
+  render(tabsHtml() + '<div class="hint">用手指在神燈上來回搓</div><div class="meter"><i id="rubBar"></i></div>');
+  onRub();
+}
+function onRub() {
+  var b = $('rubBar'); if (b) b.style.width = Math.min(100, rub / RUB_NEED * 100) + '%';
+  if (rub >= RUB_NEED && mode === 'rub') summon();
+}
+function summon() {
+  mode = 'summoning'; buzz([30, 40, 60]);
+  render('<div class="hint">燈在發燙…有東西要出來了</div>');
+  if (S.giftDay !== today()) {
+    S.giftDay = today(); S.papers.fu += 10; S.papers.ge += 3; save(); updateHud();
+    setTimeout(function () { toast('今日摸燈禮：福金 +10、刈金 +3'); }, 1800);
+  }
+  var t0 = performance.now();
+  (function smoke() {
+    var el = (performance.now() - t0) / 1000;
+    var sp = spoutWorld();
+    for (var i = 0; i < 3; i++) emit(TEX.smoke, sp, new THREE.Vector3(rnd(0.4) - 0.2, 1.2 + Math.random(), rnd(0.4)), 1.4, 0.5);
+    if (el < 1.6) requestAnimationFrame(smoke);
+  })();
+  setTimeout(function () {
+    genie.visible = true; genieTarget = 1; camGo('genie');
+    setTimeout(function () { showGenie(false); }, 900);
+  }, 1200);
+}
+var genieTarget = 0;
+
+/* ---- 精靈現身、許願 ---- */
+function showGenie(silent) {
+  mode = 'genie'; tab = 'wish';
+  if (S.wishesToday >= WISHES_PER_DAY) { showSleep(); return; }
+  if (!silent) {
+    var greet = S.mood >= 7 ? '又是你啊，善良的人。說吧，今天想求什麼？' : S.mood <= 3 ? '哼，又來了。願望可以給，代價可不便宜。' : '我是被封在燈裡三千年的精靈。願望？可以。但天下沒有白吃的午餐。說吧，你想要什麼？';
+    say(greet, '精靈', false, true);
+  }
+  render(tabsHtml() +
+    '<textarea id="wishIn" maxlength="80" placeholder="說出你的願望，例如：希望下個月的考試順利過關"></textarea>' +
+    '<div class="row"><button class="btn" data-act="wish">許願</button></div>' +
+    '<div class="stat">今日還剩 ' + (WISHES_PER_DAY - S.wishesToday) + ' 個願望 · 精靈心情：' + moodName(S.mood) + '</div>');
+}
+
+function localPrice(wish) {
+  var rules = [
+    { re: /安息|往生|超度|冤親|過世|亡|祖先|在天之靈/, c: 'merit', w: 6, paper: 'tian', meritOnly: true },
+    { re: /健康|病|痊癒|平安|長壽|手術/, c: 'health', w: 8, paper: 'tian' },
+    { re: /升|工作|事業|老闆|業績|生意|創業|客戶/, c: 'career', w: 7, paper: 'shou' },
+    { re: /錢|財|發財|樂透|中獎|富|股票|加薪/, c: 'wealth', w: 8, paper: 'shou' },
+    { re: /愛|戀|對象|姻緣|結婚|喜歡|桃花|復合/, c: 'love', w: 6, paper: 'shou' },
+    { re: /考|試|學|升學|證照|成績/, c: 'study', w: 5, paper: 'ge' },
+    { re: /聰明|智慧|記憶|領悟/, c: 'wisdom', w: 6, paper: 'shou' }
+  ];
+  var r = { c: 'other', w: 3, paper: 'fu' };
+  for (var i = 0; i < rules.length; i++) if (rules[i].re.test(wish)) { r = rules[i]; break; }
+  var amount = r.paper === 'tian' ? Math.ceil(r.w / 3) : r.paper === 'shou' ? Math.ceil(r.w * 0.6) : r.paper === 'ge' ? r.w + 2 : r.w * 4;
+  var altru = /家人|爸|媽|父|母|孩子|朋友|大家|別人|他|她|世界/.test(wish);
+  var lines = {
+    merit: ['這種願望，金紙買不到。', '亡魂的事，要用陰德來換。'],
+    health: ['健康？這是大願。', '身體的事，可不能打折。'],
+    career: ['事業心不小嘛。', '想往上爬，就得先往爐裡放。'],
+    wealth: ['又是錢。', '財神不歸我管，但我可以幫你走點偏門。'],
+    love: ['情字最難。', '人心不是我能硬塞的，但緣分可以牽一牽。'],
+    study: ['讀書的事，還算正當。', '考運這種東西，我可以借你一點。'],
+    wisdom: ['想要智慧？', '有意思，很少人求這個。'],
+    other: ['嗯…這個願望不大。', '小事一樁。']
+  };
+  var L = lines[r.c];
+  return {
+    category: r.c, weight: r.w, paper: r.paper, amount: amount,
+    meritOnly: !!r.meritOnly, meritNeed: r.meritOnly ? 3 : 0, altruistic: altru,
+    speech: L[0] + L[1] + (r.meritOnly ? '去口湖牽水狀，積夠陰德再來。' : '拿 ' + amount + ' 張' + PAPER[r.paper].name + '來。'),
+    fulfill: '願望照你想的樣子實現了。好好珍惜。',
+    twist: '願望實現了，但只照字面。你會發現它和你想的不太一樣。',
+    suspicious: '你給得太多了…你想求的，不只這個吧？'
+  };
+}
+
+function aiPrice(wish) {
+  var sys = '你是「神燈精靈」遊戲裡的精靈，被封在燈中三千年，個性狡黠但守規矩。玩家許願，你要依願望分量開價，玩家要燒台灣金紙作為敬獻。' +
+    '只回傳一個 JSON 物件，不要任何其他文字。欄位：' +
+    '{"category":"wealth|love|study|health|career|wisdom|merit|other",' +
+    '"weight":1到10的整數（願望分量）,' +
+    '"paper":"tian|shou|ge|fu"（tian=天金 給大願如事業健康；shou=壽金 中願；ge=刈金 日常小願；fu=福金 很小的願）,' +
+    '"amount":整數（tian 1到4張，shou 2到8張，ge 3到15張，fu 5到30張，依分量決定）,' +
+    '"meritOnly":布林（讓逝者安息、化解冤親債主、超度亡魂這類願望為 true，金紙買不到）,' +
+    '"meritNeed":整數（meritOnly 為 true 時需要的陰德點數 2到6，否則 0）,' +
+    '"altruistic":布林（願望是否為了別人）,' +
+    '"speech":"精靈開價的台詞，繁體中文，40字內，要說出要幾張哪種金紙；meritOnly 時要說金紙買不到、去口湖牽水狀積陰德",' +
+    '"fulfill":"敬獻足額時願望如何實現，繁體中文，50字內，溫暖具體",' +
+    '"twist":"敬獻不足時願望只照字面實現的猴爪式反轉結果，繁體中文，50字內，幽默但不殘忍、不涉及死傷",' +
+    '"suspicious":"玩家給太多時精靈起疑的台詞，30字內"}' +
+    '。違法、傷害他人或不當的願望：category 設 other、paper 設 tian、amount 設 4，speech 委婉拒絕或要求改願望。';
+  var user = '玩家願望：「' + wish + '」\n精靈目前心情（0惱怒到10慷慨）：' + S.mood + '。心情差時開價偏高、台詞偏刻薄。';
+  return tryModel(0);
+  function tryModel(i) {
+    if (i >= MODELS.length) return Promise.reject(new Error('all models failed'));
+    var ctl = window.AbortController ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+    return fetch(ARCAR, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
+      body: JSON.stringify({ model: MODELS[i], max_tokens: 700, system: sys, messages: [{ role: 'user', content: user }] })
+    }).then(function (r) { clearTimeout(to); if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) {
+        var txt = j && j.content && j.content[0] && j.content[0].text;
+        var m = txt && txt.match(/\{[\s\S]*\}/);
+        if (!m) throw new Error('no json');
+        var q = JSON.parse(m[0]);
+        if (!PAPER[q.paper] || q.paper === 'yin') q.paper = 'shou';
+        q.amount = clamp(parseInt(q.amount, 10) || 3, 1, 30);
+        q.weight = clamp(parseInt(q.weight, 10) || 5, 1, 10);
+        q.meritNeed = clamp(parseInt(q.meritNeed, 10) || 0, 0, 10);
+        if (q.meritOnly && q.meritNeed < 2) q.meritNeed = 3;
+        if (!q.speech) throw new Error('bad json');
+        return q;
+      })
+      .catch(function () { clearTimeout(to); return tryModel(i + 1); });
+  }
+}
+
+/* ---- 開價 ---- */
+function showQuote() {
+  mode = 'quote';
+  var q = quote, h = tabsHtml() + '<div class="quote"><div>你的願望：「' + esc(q.wish) + '」</div>';
+  if (q.meritOnly) {
+    h += '<div class="price">需要陰德 ' + q.meritNeed + ' 點</div><div>你目前的陰德：' + S.merit + '</div></div>';
+    h += '<div class="row">' + (S.merit >= q.meritNeed ? '<button class="btn" data-act="payMerit">以陰德兌換</button>' : '<button class="btn" data-act="goWater">去口湖牽水狀</button>') +
+      '<button class="btn ghost" data-act="cancel">換個願望</button></div>';
+  } else {
+    h += '<div class="price">' + PAPER[q.paper].name + ' × ' + q.amount + '</div>' +
+      '<div class="stat">你有 ' + PAPER[q.paper].name + ' ' + S.papers[q.paper] + ' 張；其他金紙也可湊數（打八折）</div></div>';
+    h += '<div class="row"><button class="btn" data-act="toOffer">準備敬獻</button>' +
+      (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價</button>') +
+      '<button class="btn ghost" data-act="cancel">放棄</button></div>';
+  }
+  render(h);
+}
+
+/* ---- 敬獻（燒金紙） ---- */
+function newOffer() {
+  var sel = { tian: 0, shou: 0, ge: 0, fu: 0, yin: 0 };
+  sel[quote.paper] = Math.min(quote.amount, S.papers[quote.paper]);
+  return { sel: sel, folded: 0, bows: 0 };
+}
+function offerCount() { var n = 0; for (var k in offer.sel) n += offer.sel[k]; return n; }
+function showOffer() {
+  mode = 'offer'; camGo('furnace');
+  var h = tabsHtml() + '<div class="stat" style="margin-top:0">精靈要：<b style="color:#f3c96b">' + PAPER[quote.paper].name + ' × ' + quote.amount + '</b>　先拜、再摺、再投入金爐</div><div class="papers">';
+  for (var i = 0; i < PAPER_KEYS.length; i++) {
+    var k = PAPER_KEYS[i];
+    h += '<div class="paper' + (k === 'yin' ? ' yin' : '') + '"><div class="nm">' + PAPER[k].name + '</div><div class="cnt">' + offer.sel[k] + '</div><div class="st">剩 ' + S.papers[k] + '</div>' +
+      '<div class="pm"><button data-act="dec" data-arg="' + k + '">−</button><button data-act="inc" data-arg="' + k + '">+</button></div></div>';
+  }
+  var n = offerCount();
+  h += '</div><div class="row"><button class="btn ghost" data-act="bow"' + (offer.bows >= 3 ? ' disabled' : '') + '>🙏 拜（' + offer.bows + '/3）</button>' +
+    '<button class="btn ghost" data-act="fold"' + (offer.folded >= n || !n ? ' disabled' : '') + '>摺紙（' + Math.min(offer.folded, n) + '/' + n + '）</button></div>' +
+    '<div class="row"><button class="btn red" data-act="burn"' + (n ? '' : ' disabled') + '>投入金爐</button><button class="btn ghost" data-act="backQuote">返回</button></div>';
+  render(h);
+}
+
+function burn() {
+  var n = offerCount(); if (!n) return;
+  busy = true;
+  var q = quote, sel = offer.sel, k, i;
+  var eff = 0, raw = 0;
+  for (k in sel) {
+    if (k === 'yin') continue;
+    var pts = sel[k] * PAPER[k].val; raw += pts;
+    eff += k === q.paper ? pts : pts * 0.8;
+  }
+  var foldFactor = 0.5 + 0.5 * Math.min(1, offer.folded / n);
+  var sincerity = 0.7 + 0.1 * offer.bows;
+  var meritBonus = 1 + Math.min(S.merit, 20) * 0.02;
+  var power = eff * foldFactor * sincerity * meritBonus;
+  var price = q.amount * PAPER[q.paper].val;
+  var ratio = power / price;
+  for (k in sel) S.papers[k] -= sel[k];
+
+  var delay = 0, blowN = ratio < 1 ? Math.round((n - sel.yin) * clamp(1 - ratio, 0, 0.6)) : 0, thrown = 0;
+  for (i = 0; i < PAPER_KEYS.length; i++) {
+    k = PAPER_KEYS[i];
+    for (var c = 0; c < sel[k]; c++) {
+      var blow = k !== 'yin' && thrown < blowN && Math.random() < 0.6;
+      if (blow) thrown++;
+      throwPaper(k, delay, blow); delay += Math.max(60, 900 / n);
+    }
+  }
+  render('<div class="hint">金紙投入金爐…</div>');
+  var outcome = ratio < 1 ? 'twist' : 'full';
+  var finish = function () {
+    var text, moodDelta = 0, extra = '';
+    if (sel.yin > 0) { moodDelta -= 1; extra = '（銀紙飄進了陰界，精靈皺了皺眉。）'; }
+    if (outcome === 'twist') text = q.twist;
+    else text = q.fulfill;
+    if (ratio > 1.8) { moodDelta -= 1; text = q.suspicious + ' ' + text; }
+    if (q.altruistic) moodDelta += 1;
+    if (q.category === 'wealth' && q.weight >= 8) moodDelta -= 1;
+    if (offer.bows >= 3 && outcome === 'full') moodDelta += 0.5;
+    S.mood = clamp(Math.round((S.mood + moodDelta) * 2) / 2, 0, 10);
+    recordWish(q, outcome, text);
+    showResult(outcome, text, extra, ratio);
+    busy = false;
+  };
+  if (sel.yin > 0) setTimeout(function () { say('……誰叫你燒銀紙的？那是給陰界的朋友。好兄弟們很開心，但我可不收。', '精靈', false, true); }, 600);
+  setTimeout(finish, delay + 1600);
+}
+
+function recordWish(q, outcome, text) {
+  S.wishesToday += 1;
+  S.codex.unshift({ d: today(), w: q.wish, o: outcome, t: text });
+  if (S.codex.length > 200) S.codex.length = 200;
+  save(); updateHud();
+}
+
+function showResult(outcome, text, extra, ratio) {
+  mode = 'result'; camGo('genie');
+  if (outcome === 'full' || outcome === 'merit') { for (var i = 0; i < 40; i++) emit(TEX.spark, genie.position.clone().add(new THREE.Vector3(rnd(1.4), 1 + Math.random() * 1.5, 0.3)), new THREE.Vector3(rnd(1), 0.5 + Math.random(), rnd(0.5)), 1.6, 0.18); buzz(40); }
+  say(text, '精靈', false, true);
+  var label = outcome === 'twist' ? '照字面實現・猴爪反轉' : outcome === 'merit' ? '以陰德兌現' : '願望完整實現';
+  var h = '<div class="quote"><div class="price">' + label + '</div><div>' + esc(text) + '</div>' +
+    (extra ? '<div class="stat">' + esc(extra) + '</div>' : '') +
+    (ratio !== undefined ? '<div class="stat">敬獻達成率 ' + Math.round(ratio * 100) + '%</div>' : '') + '</div>' +
+    '<div class="row"><button class="btn" data-act="again">' + (S.wishesToday >= WISHES_PER_DAY ? '讓燈休息' : '再許一個願') + '</button></div>';
+  render(h);
+}
+
+function showSleep() {
+  mode = 'sleep'; tab = 'wish';
+  genieTarget = 0; camGo('lamp');
+  say('三個願望已用盡，燈要睡了。明天再來搓我吧。', '精靈');
+  render(tabsHtml() + '<div class="hint">神燈沉睡中，明天再來喚醒它。</div><div class="stat" style="text-align:center">可以先去「善行」攢金紙，或到口湖牽水狀積陰德。</div>');
+}
+
+/* ---- 牽水狀 ---- */
+var waterIntroDone = false;
+function showWater() {
+  mode = 'water'; tab = 'water'; camGo('water'); hush();
+  var left = WATER_PER_DAY - S.waterToday;
+  waterReady = left > 0;
+  if (!waterIntroDone) {
+    waterIntroDone = true;
+    say('道光二十五年（1845）農曆六月初七，口湖一帶海水倒灌，數千人罹難。牽水狀，是把水中的亡魂牽引上岸，超度往生。', '口湖', true, true);
+  }
+  render(tabsHtml() + '<div class="lore">左右滑動，轉動水狀。每轉滿 ' + WATER_TURNS + ' 圈，牽引一縷亡魂上岸，積一點陰德。<br>陰德能讓精靈開價變低，也能換到金紙買不到的願望。</div>' +
+    '<div class="meter" style="margin-top:10px"><i id="waterBar"></i></div>' +
+    '<div class="stat" style="text-align:center">今日還能牽 ' + left + ' 次 · 陰德 ' + S.merit + '</div>');
+  updateWaterBar();
+}
+function updateWaterBar() { var b = $('waterBar'); if (b) b.style.width = Math.min(100, waterAccum / (Math.PI * 2 * WATER_TURNS) * 100) + '%'; }
+function turnWater(a) {
+  if (!waterReady) { if (waterDrag && Math.random() < 0.02) toast('今日的牽水狀已經圓滿，明天再來。'); return; }
+  waterAccum += a; updateWaterBar();
+  if (Math.random() < 0.15) emit(TEX.ghost, waterGroup.localToWorld(new THREE.Vector3(rnd(3), 0.05, rnd(3))), new THREE.Vector3(0, 0.15, 0), 1.5, 0.25);
+  if (waterAccum >= Math.PI * 2 * WATER_TURNS) {
+    waterAccum = 0; S.waterToday += 1; S.merit += 1; save(); updateHud();
+    for (var i = 0; i < 3; i++) setTimeout(releaseSoul, i * 400);
+    buzz([20, 60, 20]);
+    var lines = ['一縷亡魂隨著水狀上了岸。願你安息。', '水裡的人，慢慢走，不要回頭。', '牽你上岸，從此不再漂泊。'];
+    say(lines[(S.merit - 1) % 3] + '（陰德 +1）', '口湖', true);
+    S.codex.unshift({ d: today(), w: '牽水狀', o: 'merit', t: '牽引亡魂上岸，陰德 +1' }); save();
+    showWater();
+  }
+}
+
+/* ---- 善行（以功代金） ---- */
+function showDeeds() {
+  var h = tabsHtml() + '<div class="stat" style="margin-top:0">以功代金：做了好事就打勾，換金紙。每天重置。</div>';
+  for (var i = 0; i < DEEDS.length; i++) {
+    var d = DEEDS[i], done = S.deeds.indexOf(d.id) >= 0, g = [];
+    for (var k in d.gift) g.push(PAPER[k].name + '+' + d.gift[k]);
+    h += '<div class="deed"><div>' + d.text + '<div class="stat" style="margin:0">' + g.join('、') + '</div></div><button data-act="deed" data-arg="' + d.id + '"' + (done ? ' disabled' : '') + '>' + (done ? '已完成' : '做到了') + '</button></div>';
+  }
+  h += '<div class="stat">金紙存量：';
+  for (i = 0; i < PAPER_KEYS.length; i++) h += PAPER[PAPER_KEYS[i]].name + ' ' + S.papers[PAPER_KEYS[i]] + (i < 4 ? '、' : '');
+  render(h + '</div>');
+}
+
+/* ---- 圖鑑 ---- */
+function showCodex() {
+  var h = tabsHtml() + '<div class="list">';
+  if (!S.codex.length) h += '<div class="hint">還沒有任何願望紀錄。</div>';
+  for (var i = 0; i < S.codex.length; i++) {
+    var c = S.codex[i];
+    var tg = c.o === 'twist' ? '<span class="tag twist">猴爪</span>' : c.o === 'merit' ? '<span class="tag merit">陰德</span>' : '<span class="tag full">實現</span>';
+    h += '<div class="entry"><div class="t">' + c.d + '</div><div class="w">' + esc(c.w) + tg + '</div><div>' + esc(c.t) + '</div></div>';
+  }
+  render(h + '</div>');
+}
+
+/* ---- 動作 ---- */
+var ACT = {
+  wish: function () {
+    if (busy) return;
+    var v = ($('wishIn').value || '').replace(/^\s+|\s+$/g, '');
+    if (!v) { toast('先說出你的願望'); return; }
+    busy = true;
+    render('<div class="hint">精靈正在掂量這個願望的分量…</div>');
+    say('嗯……讓我掂量掂量。', '精靈', false, true);
+    aiPrice(v).then(function (q) { return q; }, function () { return localPrice(v); }).then(function (q) {
+      q.wish = v; quote = q; busy = false;
+      say(q.speech, '精靈', false, true);
+      showQuote();
+    });
+  },
+  bargain: function () {
+    quote.bargained = true;
+    var chance = 0.25 + S.mood * 0.05;
+    if (Math.random() < chance) {
+      quote.amount = Math.max(1, Math.floor(quote.amount * 0.8));
+      say('哼……看在你誠懇的份上，算你便宜一點：' + PAPER[quote.paper].name + ' ' + quote.amount + ' 張。', '精靈', false, true);
+    } else {
+      quote.amount += 1; S.mood = clamp(S.mood - 1, 0, 10); save(); updateHud();
+      say('討價還價？價錢漲了，' + PAPER[quote.paper].name + ' ' + quote.amount + ' 張。', '精靈', false, true);
+    }
+    showQuote();
+  },
+  cancel: function () { quote = null; showGenie(true); say('想清楚再來。', '精靈'); },
+  toOffer: function () { offer = newOffer(); showOffer(); },
+  backQuote: function () { camGo('genie'); showQuote(); },
+  inc: function (k) { if (offer.sel[k] < S.papers[k]) { offer.sel[k]++; showOffer(); } else toast(PAPER[k].name + '不夠了'); },
+  dec: function (k) { if (offer.sel[k] > 0) { offer.sel[k]--; offer.folded = Math.min(offer.folded, offerCount()); showOffer(); } },
+  bow: function () {
+    if (offer.bows >= 3) return; offer.bows++; buzz(15);
+    camera.position.y -= 0.25;
+    for (var i = 0; i < 6; i++) emit(TEX.spark, furnaceMouthWorld().add(new THREE.Vector3(rnd(0.6), 0.8, 0)), new THREE.Vector3(0, 0.4, 0), 1, 0.12);
+    showOffer();
+  },
+  fold: function () {
+    var n = offerCount();
+    offer.folded = Math.min(n, offer.folded + Math.max(1, Math.ceil(n / 6))); buzz(6); showOffer();
+  },
+  burn: function () { if (!busy) burn(); },
+  payMerit: function () {
+    S.merit -= quote.meritNeed; S.mood = clamp(S.mood + 1, 0, 10);
+    recordWish(quote, 'merit', quote.fulfill);
+    showResult('merit', quote.fulfill);
+  },
+  goWater: function () { showWater(); },
+  again: function () { quote = null; if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else { camGo('genie'); showGenie(true); hush(); } },
+  deed: function (id) {
+    if (S.deeds.indexOf(id) >= 0) return;
+    for (var i = 0; i < DEEDS.length; i++) if (DEEDS[i].id === id) { for (var k in DEEDS[i].gift) S.papers[k] += DEEDS[i].gift[k]; }
+    S.deeds.push(id); save(); updateHud(); toast('善有善報，金紙已入袋'); showDeeds();
+  }
+};
+
+/* ================= 動畫迴圈 ================= */
+var clock = new THREE.Clock(), elapsed = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  var dt = Math.min(clock.getDelta(), 0.05); elapsed += dt;
+
+  if (camT < 1) {
+    camT = Math.min(1, camT + dt / 1.2);
+    var e = camT < 0.5 ? 2 * camT * camT : 1 - Math.pow(-2 * camT + 2, 2) / 2;
+    camera.position.lerpVectors(camFrom.p, camTo.p, e);
+    camLook.lerpVectors(camFrom.l, camTo.l, e);
+  } else {
+    camera.position.lerp(camTo.p, 0.08);
+  }
+  camera.lookAt(camLook);
+
+  rubHeat = Math.max(0, rubHeat - dt * 0.35);
+  var sleeping = mode === 'sleep';
+  goldMat.emissiveIntensity = 0.05 + rubHeat * 0.6 + (sleeping ? 0 : Math.sin(elapsed * 2) * 0.02 + 0.02);
+  lampGlow.intensity = rubHeat * 2.2 + (genieShown > 0.1 ? 0.6 : 0);
+  if (mode === 'rub' && rubHeat > 0.3 && Math.random() < rubHeat * 0.4) emit(TEX.smoke, spoutWorld(), new THREE.Vector3(rnd(0.2), 0.5, rnd(0.2)), 1.2, 0.25);
+  lamp.position.y = 0.61 + (mode === 'rub' ? Math.sin(elapsed * 30) * rubHeat * 0.008 : 0);
+
+  genieShown += (genieTarget - genieShown) * Math.min(1, dt * 1.6);
+  if (genieShown < 0.02 && genieTarget === 0) genie.visible = false;
+  for (var i = 0; i < genieMats.length; i++) genieMats[i].opacity = genieMats[i].userData.baseOpacity * genieShown;
+  var sp = spoutWorld();
+  genie.position.set(sp.x + 0.25, sp.y + 0.35 + genieShown * 0.25 + Math.sin(elapsed * 1.5) * 0.06, sp.z + 0.1);
+  genie.scale.setScalar(0.25 + genieShown * 0.5);
+  genie.rotation.y = -0.2 + Math.sin(elapsed * 0.7) * 0.12;
+  for (i = 0; i < tailMeshes.length; i++) { tailMeshes[i].position.x = Math.sin(elapsed * 2 + i * 0.8) * 0.06 * i; tailMeshes[i].position.z = Math.cos(elapsed * 1.7 + i) * 0.04 * i; }
+  if (genie.visible && genieShown > 0.5 && Math.random() < 0.35) emit(TEX.smoke, sp, new THREE.Vector3(rnd(0.15) + 0.15, 0.6, rnd(0.15)), 1, 0.22);
+
+  fireBoost = Math.max(0, fireBoost - dt * 0.5);
+  var fireBase = mode === 'offer' || mode === 'result' || fireBoost > 0 ? 0.6 : 0.25;
+  fireLight.intensity = fireBase + fireBoost * 2 + Math.sin(elapsed * 17) * 0.1;
+  var mouth = furnace.userData.mouth.material; mouth.color.setRGB(0.2 + fireLight.intensity * 0.35, 0.06 + fireLight.intensity * 0.1, 0.02);
+  if (Math.random() < 0.15 + fireBoost * 0.4) { var mp = furnaceMouthWorld(); emit(TEX.fire, mp.add(new THREE.Vector3(rnd(0.2), 0, 0)), new THREE.Vector3(rnd(0.2), 0.6 + fireBoost, rnd(0.2)), 0.7, 0.25 + fireBoost * 0.2); }
+  if (Math.random() < 0.1) { var ch = furnace.localToWorld(new THREE.Vector3(0, 1.9, 0)); emit(TEX.smoke, ch, new THREE.Vector3(rnd(0.2), 0.5, 0), 2, 0.3, false); }
+
+  if (!waterDrag) { waterVel *= 0.95; if (Math.abs(waterVel) > 0.05) { var a = waterVel * dt; waterSpin += a; if (mode === 'water') turnWater(Math.abs(a)); } }
+  shuizhuang.rotation.y = waterSpin;
+  for (i = 0; i < shuizhuang.children.length; i++) shuizhuang.children[i].rotation.y = i % 4 === 0 ? Math.sin(elapsed + i) * 0.05 : shuizhuang.children[i].rotation.y;
+  for (i = 0; i < candles.length; i++) candles[i].scale.setScalar(1 + Math.sin(elapsed * 9 + i * 2) * 0.15);
+  waterGroup.userData.water.material.color.setHSL(0.58, 0.5, 0.2 + Math.sin(elapsed * 0.8) * 0.02);
+
+  updateParticles(dt); updateFlyers(dt); updateSouls(dt);
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', function () {
+  W = window.innerWidth; H = window.innerHeight;
+  renderer.setSize(W, H); camera.aspect = W / H; fitCamera();
+});
+
+/* ================= 開始 ================= */
+updateHud();
+if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else showRub();
+$('loading').style.display = 'none';
+loop();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+window.__lamp = { S: S, ACT: ACT, get mode() { return mode; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+})();
+</script>
+</body>
+</html>
