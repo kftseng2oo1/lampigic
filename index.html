@@ -136,13 +136,28 @@ function freshSave() {
   return {
     papers: { tian: 2, shou: 5, ge: 10, fu: 20, yin: 5 },
     merit: 0, mood: 5, day: '', wishesToday: 0, waterToday: 0,
-    deeds: [], codex: [], giftDay: '', voice: true
+    deeds: [], codex: [], giftDay: '', voice: true,
+    memories: [], pending: [], memDay: '', endings: 0
   };
 }
 var S;
 try { S = JSON.parse(localStorage.getItem(SAVE_KEY)) || freshSave(); } catch (e) { S = freshSave(); }
+(function () { var f = freshSave(); for (var k in f) if (S[k] === undefined) S[k] = f[k]; })();
 if (S.day !== today()) { S.day = today(); S.wishesToday = 0; S.waterToday = 0; S.deeds = []; }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+/* 與口湖牽䔲（jun8）共用陰德：同網域 localStorage「kft-yinde」 */
+var SHARED_KEY = 'kft-yinde', mergedMsg = '';
+function syncMerit() {
+  try {
+    var v = localStorage.getItem(SHARED_KEY), ext = v === null ? null : +v;
+    if (ext !== null && !isNaN(ext)) {
+      var d = ext - (S.meritSynced === undefined ? 0 : S.meritSynced);
+      if (d > 0) { S.merit += d; mergedMsg = '從口湖牽䔲帶回陰德 +' + d; }
+    }
+    S.merit = Math.max(0, S.merit); S.meritSynced = S.merit;
+    localStorage.setItem(SHARED_KEY, String(S.merit));
+  } catch (e) {}
+}
+function save() { syncMerit(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 save();
 
 /* ================= 小工具 ================= */
@@ -755,13 +770,15 @@ function showGenie(silent) {
   mode = 'genie'; tab = 'wish';
   if (S.wishesToday >= WISHES_PER_DAY) { showSleep(); return; }
   if (!silent) {
-    var greet = S.mood >= 7 ? '又是你啊，善良的人。說吧，今天想求什麼？' : S.mood <= 3 ? '哼，又來了。願望可以給，代價可不便宜。' : '我是被封在燈裡三千年的精靈。願望？可以。但天下沒有白吃的午餐。說吧，你想要什麼？';
+    var greet = S.endings > 0 && !S.metNew ? (S.metNew = 1, save(), '我是新來的精靈。聽說前一位……已經自由了？哼，那是他的福氣。') : S.mood >= 7 ? '又是你啊，善良的人。說吧，今天想求什麼？' : S.mood <= 3 ? '哼，又來了。願望可以給，代價可不便宜。' : '我是被封在燈裡三千年的精靈。願望？可以。但天下沒有白吃的午餐。說吧，你想要什麼？';
     say(greet, '精靈', false, true);
   }
   render(tabsHtml() +
     '<textarea id="wishIn" maxlength="80" placeholder="說出你的願望，例如：希望下個月的考試順利過關"></textarea>' +
     '<div class="row"><button class="btn" data-act="wish">許願</button></div>' +
-    '<div class="stat">今日還剩 ' + (WISHES_PER_DAY - S.wishesToday) + ' 個願望 · 精靈心情：' + moodName(S.mood) + '</div>');
+    '<div class="stat">今日還剩 ' + (WISHES_PER_DAY - S.wishesToday) + ' 個願望 · 精靈心情：' + moodName(S.mood) + '</div>' +
+    (S.wishesToday === WISHES_PER_DAY - 1 && canFree() ? '<div class="row"><button class="btn ghost" data-act="freeGenie">把最後一個願望，用來讓精靈自由</button></div>' : '') +
+    '<div id="pendBox">' + pendingHtml() + '</div>');
 }
 
 function localPrice(wish) {
@@ -789,10 +806,14 @@ function localPrice(wish) {
     other: ['嗯…這個願望不大。', '小事一樁。']
   };
   var L = lines[r.c];
+  var cur = r.meritOnly ? 'merit' : r.c === 'love' ? 'time' : r.c === 'wisdom' ? 'memory' : 'paper';
+  var hours = r.w * 2, frags = Math.max(1, Math.ceil(r.w / 3));
+  var priceTxt = cur === 'merit' ? '去口湖牽水狀，積夠陰德再來。' : cur === 'time' ? '緣分急不得，用 ' + hours + ' 個小時來換。' : cur === 'memory' ? '智慧要拿記憶來換，獻上 ' + frags + ' 段記憶。' : '拿 ' + amount + ' 張' + PAPER[r.paper].name + '來。';
   return {
+    currency: cur, hours: hours, fragments: frags,
     category: r.c, weight: r.w, paper: r.paper, amount: amount,
     meritOnly: !!r.meritOnly, meritNeed: r.meritOnly ? 3 : 0, altruistic: altru,
-    speech: L[0] + L[1] + (r.meritOnly ? '去口湖牽水狀，積夠陰德再來。' : '拿 ' + amount + ' 張' + PAPER[r.paper].name + '來。'),
+    speech: L[0] + L[1] + priceTxt,
     fulfill: '願望照你想的樣子實現了。好好珍惜。',
     twist: '願望實現了，但只照字面。你會發現它和你想的不太一樣。',
     suspicious: '你給得太多了…你想求的，不只這個吧？'
@@ -806,10 +827,13 @@ function aiPrice(wish) {
     '"weight":1到10的整數（願望分量）,' +
     '"paper":"tian|shou|ge|fu"（tian=天金 給大願如事業健康；shou=壽金 中願；ge=刈金 日常小願；fu=福金 很小的願）,' +
     '"amount":整數（tian 1到4張，shou 2到8張，ge 3到15張，fu 5到30張，依分量決定）,' +
-    '"meritOnly":布林（讓逝者安息、化解冤親債主、超度亡魂這類願望為 true，金紙買不到）,' +
+    '"currency":"paper|time|memory|merit"（代價種類：財富、事業、健康、考試、其他用 paper 金紙；愛情、緣分、人際、復合用 time 時間；智慧、聰明、領悟、記憶力用 memory 記憶碎片；逝者安息、超度用 merit 陰德）,' +
+    '"hours":整數（currency 為 time 時要等待的小時數 1到48，否則 0）,' +
+    '"fragments":整數（currency 為 memory 時要獻上的記憶碎片數 1到3，否則 0）,' +
+    '"meritOnly":布林（currency 為 merit 時為 true，金紙買不到）,' +
     '"meritNeed":整數（meritOnly 為 true 時需要的陰德點數 2到6，否則 0）,' +
     '"altruistic":布林（願望是否為了別人）,' +
-    '"speech":"精靈開價的台詞，繁體中文，40字內，要說出要幾張哪種金紙；meritOnly 時要說金紙買不到、去口湖牽水狀積陰德",' +
+    '"speech":"精靈開價的台詞，繁體中文，40字內，依 currency 說出代價：幾張哪種金紙、要等幾小時、要幾段記憶，或金紙買不到要去口湖牽水狀積陰德",' +
     '"fulfill":"敬獻足額時願望如何實現，繁體中文，50字內，溫暖具體",' +
     '"twist":"敬獻不足時願望只照字面實現的猴爪式反轉結果，繁體中文，50字內，幽默但不殘忍、不涉及死傷",' +
     '"suspicious":"玩家給太多時精靈起疑的台詞，30字內"}' +
@@ -833,7 +857,11 @@ function aiPrice(wish) {
         q.amount = clamp(parseInt(q.amount, 10) || 3, 1, 30);
         q.weight = clamp(parseInt(q.weight, 10) || 5, 1, 10);
         q.meritNeed = clamp(parseInt(q.meritNeed, 10) || 0, 0, 10);
-        if (q.meritOnly && q.meritNeed < 2) q.meritNeed = 3;
+        if (q.meritOnly) q.currency = 'merit';
+        if (q.currency === 'merit') { q.meritOnly = true; if (q.meritNeed < 2) q.meritNeed = 3; }
+        if (['paper', 'time', 'memory', 'merit'].indexOf(q.currency) < 0) q.currency = 'paper';
+        q.hours = clamp(parseInt(q.hours, 10) || 6, 1, 48);
+        q.fragments = clamp(parseInt(q.fragments, 10) || 1, 1, 3);
         if (!q.speech) throw new Error('bad json');
         return q;
       })
@@ -849,6 +877,17 @@ function showQuote() {
     h += '<div class="price">需要陰德 ' + q.meritNeed + ' 點</div><div>你目前的陰德：' + S.merit + '</div></div>';
     h += '<div class="row">' + (S.merit >= q.meritNeed ? '<button class="btn" data-act="payMerit">以陰德兌換</button>' : '<button class="btn" data-act="goWater">去口湖牽水狀</button>') +
       '<button class="btn ghost" data-act="cancel">換個願望</button></div>';
+  } else if (q.currency === 'time') {
+    h += '<div class="price">等待 ' + q.hours + ' 小時</div><div class="stat">答應後願望先封進燈裡，時間到才揭曉。中途催促，願望只會照字面實現。</div></div>';
+    h += '<div class="row"><button class="btn" data-act="waitTime">願意等待</button>' +
+      (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價</button>') +
+      '<button class="btn ghost" data-act="cancel">放棄</button></div>';
+  } else if (q.currency === 'memory') {
+    var have = S.memories.length;
+    h += '<div class="price">記憶碎片 × ' + q.fragments + '</div><div>你有 ' + have + ' 段記憶碎片</div>' +
+      '<div class="stat">獻上的記憶會從你這裡消失，再也看不到。</div></div>';
+    h += '<div class="row">' + (have >= q.fragments ? '<button class="btn" data-act="payMemory">獻上記憶</button>' : '<button class="btn" data-act="goMem">去收集記憶碎片</button>') +
+      '<button class="btn ghost" data-act="cancel">放棄</button></div>';
   } else {
     h += '<div class="price">' + PAPER[q.paper].name + ' × ' + q.amount + '</div>' +
       '<div class="stat">你有 ' + PAPER[q.paper].name + ' ' + S.papers[q.paper] + ' 張；其他金紙也可湊數（打八折）</div></div>';
@@ -947,7 +986,7 @@ function showSleep() {
   mode = 'sleep'; tab = 'wish';
   genieTarget = 0; camGo('lamp');
   say('三個願望已用盡，燈要睡了。明天再來搓我吧。', '精靈');
-  render(tabsHtml() + '<div class="hint">神燈沉睡中，明天再來喚醒它。</div><div class="stat" style="text-align:center">可以先去「善行」攢金紙，或到口湖牽水狀積陰德。</div>');
+  render(tabsHtml() + '<div class="hint">神燈沉睡中，明天再來喚醒它。</div><div class="stat" style="text-align:center">可以先去「善行」攢金紙，或到口湖牽水狀積陰德。</div>' + pendingHtml());
 }
 
 /* ---- 牽水狀 ---- */
@@ -1045,13 +1084,133 @@ function templeBurn() {
   });
 }
 
+/* ---- 時間代價：封在燈裡的願望 ---- */
+function fmtLeft(ms) {
+  if (ms <= 0) return '即將揭曉';
+  var h = Math.floor(ms / 3600e3), m = Math.ceil((ms % 3600e3) / 60e3);
+  return (h ? h + ' 小時 ' : '') + m + ' 分';
+}
+function pendingHtml() {
+  if (!S.pending.length) return '';
+  var h = '<div class="stat" style="margin-top:12px">封在燈裡等待中的願望：</div>';
+  for (var i = 0; i < S.pending.length; i++) {
+    var pd = S.pending[i];
+    h += '<div class="deed"><div>' + esc(pd.wish) + '<div class="stat" style="margin:0">還要 ' + fmtLeft(pd.due - Date.now()) + '</div></div><button data-act="rush" data-arg="' + pd.id + '">催促</button></div>';
+  }
+  return h;
+}
+function revealPending(pd, rushed) {
+  for (var i = 0; i < S.pending.length; i++) if (S.pending[i].id === pd.id) { S.pending.splice(i, 1); break; }
+  var outcome = rushed ? 'twist' : 'full', text = rushed ? pd.twist : pd.fulfill;
+  if (rushed) S.mood = clamp(S.mood - 0.5, 0, 10); else S.mood = clamp(S.mood + 0.5, 0, 10);
+  S.codex.unshift({ d: today(), w: pd.wish, o: outcome, t: text, cur: 'time' });
+  save(); updateHud();
+  say((rushed ? '急什麼？好吧，現在就給你。' : '等待的時間到了。') + text, '精靈', false, true);
+  toast(rushed ? '願望被催促，只照字面實現' : '封在燈裡的願望揭曉了');
+  if (mode === 'genie') showGenie(true);
+}
+function checkPending() {
+  var now = Date.now();
+  for (var i = S.pending.length - 1; i >= 0; i--) if (S.pending[i].due <= now) { revealPending(S.pending[i], false); return; }
+  if (mode === 'genie' && S.pending.length) { var box = $('pendBox'); if (box) box.innerHTML = pendingHtml(); }
+}
+setInterval(checkPending, 15000);
+
+/* ---- 記憶碎片 ---- */
+function showMem() {
+  mode = 'mem'; tab = 'codex';
+  var h = tabsHtml() + '<div class="row" style="margin-top:0"><button class="btn ghost" data-act="toCodex">← 回圖鑑</button></div>' +
+    '<div class="lore" style="margin-top:10px;background:rgba(90,60,140,.25)">智慧要拿記憶來換。記憶碎片有兩種來源：寫下一段珍藏的回憶（每日一次），或把圖鑑裡的一則紀錄化為碎片。</div>';
+  if (S.memDay !== today()) h += '<textarea id="memIn" maxlength="60" style="margin-top:10px" placeholder="寫下一段珍藏的回憶，例如：小時候阿公載我去海邊看夕陽"></textarea><div class="row"><button class="btn" data-act="memTreasure">封存成記憶碎片</button></div>';
+  else h += '<div class="stat">今天已經封存過一段回憶了。</div>';
+  h += '<div class="stat" style="margin-top:12px">你的記憶碎片（' + S.memories.length + '）：</div><div class="list">';
+  for (var i = 0; i < S.memories.length; i++) h += '<div class="entry"><div class="t">' + S.memories[i].d + '・' + (S.memories[i].src === 'codex' ? '來自圖鑑' : '珍藏') + '</div><div>' + esc(S.memories[i].text) + '</div></div>';
+  h += '</div><div class="stat" style="margin-top:12px">把圖鑑紀錄化為碎片（紀錄會被遺忘）：</div>';
+  var cnt = 0;
+  for (i = 0; i < S.codex.length && cnt < 8; i++) {
+    var c = S.codex[i]; if (c.forgot || c.o === 'temple' || c.w === '牽水狀') continue; cnt++;
+    h += '<div class="deed"><div>' + esc(c.w) + '</div><button data-act="memFromCodex" data-arg="' + i + '">化為碎片</button></div>';
+  }
+  if (!cnt) h += '<div class="stat">目前沒有可化為碎片的紀錄。</div>';
+  render(h);
+}
+
+/* ---- 願望圖鑑說故事 ---- */
+function callAI(sys, user, maxTok) {
+  var i = 0;
+  function go() {
+    if (i >= MODELS.length) return Promise.reject(new Error('fail'));
+    var ctl = window.AbortController ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+    return fetch(ARCAR, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
+      body: JSON.stringify({ model: MODELS[i], max_tokens: maxTok, system: sys, messages: [{ role: 'user', content: user }] }) })
+      .then(function (r) { clearTimeout(to); if (!r.ok) throw new Error('http'); return r.json(); })
+      .then(function (j) { var t = j && j.content && j.content[0] && j.content[0].text; if (!t) throw new Error('empty'); return t; })
+      .catch(function () { clearTimeout(to); i++; return go(); });
+  }
+  return go();
+}
+function localStory(list) {
+  var nums = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  var out = ['從前，有一盞沉睡三千年的神燈，被一位旅人搓醒了。'];
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i];
+    out.push('第' + nums[i] + '夜，' + (c.w === '牽水狀' ? '旅人到口湖轉動水狀，牽引亡魂上岸。' : c.o === 'temple' ? '旅人在金爐前焚香燒紙。' : '旅人許願「' + c.w + '」。') + c.t);
+  }
+  out.push('燈火搖曳，故事還沒說完。');
+  return out.join('\n');
+}
+function showStory() {
+  var list = [];
+  for (var i = S.codex.length - 1; i >= 0 && list.length < 10; i--) if (!S.codex[i].forgot) list.push(S.codex[i]);
+  if (!list.length) { toast('圖鑑還是空的'); return; }
+  mode = 'story';
+  render(tabsHtml() + '<div class="hint">精靈翻開圖鑑，清了清喉嚨…</div>');
+  var src = list.map(function (c, k) { return (k + 1) + '. ' + c.w + '：' + c.t; }).join('\n');
+  callAI('你是神燈裡的精靈，用《一千零一夜》的口吻，把旅人的願望紀錄串成一篇繁體中文短篇故事，300 字內，每一夜一段，以「第一夜」「第二夜」開頭，溫暖帶點狡黠，結尾留一點懸念。只輸出故事本文。', src, 900)
+    .then(function (t) { return t; }, function () { return localStory(list); })
+    .then(function (t) {
+      if (mode !== 'story') return;
+      var paras = t.split(/\n+/).map(function (x) { return '<p style="margin:0 0 8px">' + esc(x) + '</p>'; }).join('');
+      render(tabsHtml() + '<div class="row" style="margin-top:0"><button class="btn ghost" data-act="toCodex">← 回圖鑑</button><button class="btn ghost" data-act="replayStory">再聽一次</button></div>' +
+        '<div class="quote" style="margin-top:10px;line-height:1.8">' + paras + '</div>');
+      lastStory = t; speak(t.replace(/\n/g, '，'));
+    });
+}
+var lastStory = '';
+
+/* ---- 隱藏結局：讓精靈自由 ---- */
+function fulfilledCount() { var n = 0; for (var i = 0; i < S.codex.length; i++) if ((S.codex[i].o === 'full' || S.codex[i].o === 'merit') && S.codex[i].w !== '牽水狀') n++; return n; }
+function canFree() { return fulfilledCount() >= 7 && S.merit >= 5 && S.mood >= 8; }
+var freeT = -1;
+function startEnding() {
+  mode = 'ending'; busy = true; freeT = 0; camGo('genie');
+  S.wishesToday = WISHES_PER_DAY; S.endings += 1;
+  S.codex.unshift({ d: today(), w: '讓精靈自由', o: 'full', t: '你把最後一個願望給了精靈。燈空了，夜空多了一顆星。' });
+  save(); updateHud();
+  render('<div class="hint">……</div>');
+  var lines = [
+    '……你說什麼？三千年來，從沒有人把願望用在我身上。',
+    '代價呢？你知道代價是什麼嗎？從此再沒有人替你實現願望了。',
+    '……謝謝你。我會記得口湖的水、金爐的火，還有你。',
+    '燈空了。夜空裡，多了一顆星。'
+  ];
+  for (var i = 0; i < lines.length; i++) (function (k) { setTimeout(function () { say(lines[k], k === 3 ? '旁白' : '精靈', k === 3, true); }, k * 4200); })(i);
+  setTimeout(function () {
+    busy = false;
+    render('<div class="quote" style="text-align:center"><div class="price">真結局・自由</div><div>你用最後一個願望，換來精靈的自由。<br>神燈從此沉寂，但故事會被說下去。</div><div class="stat">已達成結局 ' + S.endings + ' 次</div></div>' +
+      '<div class="row"><button class="btn" data-act="newLamp">迎來一盞新的燈</button></div>');
+  }, lines.length * 4200 + 600);
+}
+
 /* ---- 圖鑑 ---- */
 function showCodex() {
-  var h = tabsHtml() + '<div class="list">';
+  var h = tabsHtml() + '<div class="row" style="margin-top:0"><button class="btn ghost" data-act="story">聽精靈說故事</button><button class="btn ghost" data-act="goMem">記憶碎片（' + S.memories.length + '）</button></div><div class="list">';
   if (!S.codex.length) h += '<div class="hint">還沒有任何願望紀錄。</div>';
   for (var i = 0; i < S.codex.length; i++) {
     var c = S.codex[i];
     var tg = c.o === 'twist' ? '<span class="tag twist">猴爪</span>' : c.o === 'merit' ? '<span class="tag merit">陰德</span>' : c.o === 'temple' ? '<span class="tag temple">金爐</span>' : '<span class="tag full">實現</span>' + (c.th ? '<span class="tag temple">已還願</span>' : '');
+    if (c.forgot) { h += '<div class="entry" style="opacity:.45"><div class="t">' + c.d + '</div><div>（這段紀錄已化為記憶碎片，想不起來了）</div></div>'; continue; }
     h += '<div class="entry"><div class="t">' + c.d + '</div><div class="w">' + esc(c.w) + tg + '</div><div>' + esc(c.t) + '</div></div>';
   }
   render(h + '</div>');
@@ -1063,6 +1222,11 @@ var ACT = {
     if (busy) return;
     var v = ($('wishIn').value || '').replace(/^\s+|\s+$/g, '');
     if (!v) { toast('先說出你的願望'); return; }
+    if (/自由|釋放|解放/.test(v) && /精靈|你|燈/.test(v)) {
+      if (canFree() && S.wishesToday === WISHES_PER_DAY - 1) { startEnding(); return; }
+      say(canFree() ? '這種話……留到今天最後一個願望再說吧。' : '讓我自由？哼，你還不懂那個代價。多行善、多積陰德、多看幾個願望實現，再來說這句話。', '精靈', false, true);
+      return;
+    }
     busy = true;
     render('<div class="hint">精靈正在掂量這個願望的分量…</div>');
     say('嗯……讓我掂量掂量。', '精靈', false, true);
@@ -1074,6 +1238,11 @@ var ACT = {
   },
   bargain: function () {
     quote.bargained = true;
+    if (quote.currency === 'time') {
+      if (Math.random() < 0.25 + S.mood * 0.05) { quote.hours = Math.max(1, Math.floor(quote.hours * 0.7)); say('急性子……好吧，' + quote.hours + ' 小時。', '精靈', false, true); }
+      else { quote.hours += 2; S.mood = clamp(S.mood - 1, 0, 10); save(); updateHud(); say('緣分是能討價的嗎？再加兩小時：' + quote.hours + ' 小時。', '精靈', false, true); }
+      showQuote(); return;
+    }
     var chance = 0.25 + S.mood * 0.05;
     if (Math.random() < chance) {
       quote.amount = Math.max(1, Math.floor(quote.amount * 0.8));
@@ -1110,6 +1279,46 @@ var ACT = {
   tBurn: function () { templeBurn(); },
   tBack: function () { showTemple(); },
   tWish: function () { switchTab('wish'); },
+  waitTime: function () {
+    var q = quote;
+    S.pending.push({ id: Date.now(), wish: q.wish, due: Date.now() + q.hours * 3600e3, fulfill: q.fulfill, twist: q.twist });
+    S.wishesToday += 1; if (q.altruistic) S.mood = clamp(S.mood + 1, 0, 10);
+    save(); updateHud(); quote = null;
+    say('好。' + q.hours + ' 小時後見分曉。這段時間，別催我。', '精靈', false, true);
+    if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else showGenie(true);
+  },
+  rush: function (id) {
+    for (var i = 0; i < S.pending.length; i++) if (String(S.pending[i].id) === id) { revealPending(S.pending[i], true); return; }
+  },
+  payMemory: function () {
+    var q = quote, gone = S.memories.splice(0, q.fragments);
+    S.mood = clamp(S.mood + 0.5, 0, 10);
+    var text = q.fulfill + '（你忘了：' + gone.map(function (m) { return m.text; }).join('、') + '）';
+    recordWish(q, 'full', text); quote = null;
+    for (var k = 0; k < 30; k++) emit(TEX.ghost, genie.position.clone().add(new THREE.Vector3(rnd(1), 1 + Math.random(), 0.3)), new THREE.Vector3(rnd(0.4), 0.6, 0), 2, 0.15);
+    showResult('full', q.fulfill, '獻上的記憶：' + gone.map(function (m) { return m.text; }).join('、'));
+  },
+  goMem: function () { showMem(); },
+  toCodex: function () { mode = 'codex'; showCodex(); },
+  memTreasure: function () {
+    var v = ($('memIn').value || '').replace(/^\s+|\s+$/g, '');
+    if (v.length < 4) { toast('多寫幾個字吧'); return; }
+    S.memories.push({ text: v, src: 'treasure', d: today() }); S.memDay = today(); save();
+    toast('回憶已封存成記憶碎片'); showMem();
+  },
+  memFromCodex: function (idx) {
+    var c = S.codex[+idx]; if (!c || c.forgot) return;
+    S.memories.push({ text: c.w, src: 'codex', d: today() });
+    c.forgot = 1; save(); toast('「' + c.w + '」化為了記憶碎片'); showMem();
+  },
+  story: function () { showStory(); },
+  replayStory: function () { if (lastStory) speak(lastStory.replace(/\n/g, '，')); },
+  freeGenie: function () { startEnding(); },
+  newLamp: function () {
+    freeT = -1; S.mood = 5; S.metNew = 0; S.wishesToday = 0; save(); updateHud();
+    genie.visible = false; genieShown = 0; genieTarget = 0; rub = 0; camGo('lamp'); hush();
+    toast('一盞新的神燈出現在桌上'); showRub();
+  },
   payMerit: function () {
     S.merit -= quote.meritNeed; S.mood = clamp(S.mood + 1, 0, 10);
     recordWish(quote, 'merit', quote.fulfill);
@@ -1144,7 +1353,7 @@ function loop() {
 
   rubHeat = Math.max(0, rubHeat - dt * 0.35);
   var sleeping = mode === 'sleep';
-  goldMat.emissiveIntensity = 0.05 + rubHeat * 0.6 + (sleeping ? 0 : Math.sin(elapsed * 2) * 0.02 + 0.02);
+  goldMat.emissiveIntensity = freeT > 8 ? 0 : 0.05 + rubHeat * 0.6 + (sleeping ? 0 : Math.sin(elapsed * 2) * 0.02 + 0.02);
   lampGlow.intensity = rubHeat * 2.2 + (genieShown > 0.1 ? 0.6 : 0);
   if (mode === 'rub' && rubHeat > 0.3 && Math.random() < rubHeat * 0.4) emit(TEX.smoke, spoutWorld(), new THREE.Vector3(rnd(0.2), 0.5, rnd(0.2)), 1.2, 0.25);
   lamp.position.y = 0.61 + (mode === 'rub' ? Math.sin(elapsed * 30) * rubHeat * 0.008 : 0);
@@ -1155,6 +1364,14 @@ function loop() {
   var sp = spoutWorld();
   genie.position.set(sp.x + 0.25, sp.y + 0.35 + genieShown * 0.25 + Math.sin(elapsed * 1.5) * 0.06, sp.z + 0.1);
   genie.scale.setScalar(0.25 + genieShown * 0.5);
+  if (freeT >= 0) {
+    freeT += dt;
+    var up = Math.max(0, freeT - 8);
+    genie.position.y += up * up * 0.25; genie.rotation.y += up * 2;
+    genie.scale.multiplyScalar(Math.max(0.05, 1 - up * 0.12));
+    if (Math.random() < 0.6) emit(TEX.spark, genie.position.clone().add(new THREE.Vector3(rnd(0.8), rnd(1), 0)), new THREE.Vector3(rnd(0.3), -0.3, 0), 1.5, 0.12);
+    if (up > 7) { genie.visible = false; genieTarget = 0; genieShown = 0; }
+  }
   genie.rotation.y = -0.2 + Math.sin(elapsed * 0.7) * 0.12;
   for (i = 0; i < tailMeshes.length; i++) { tailMeshes[i].position.x = Math.sin(elapsed * 2 + i * 0.8) * 0.06 * i; tailMeshes[i].position.z = Math.cos(elapsed * 1.7 + i) * 0.04 * i; }
   if (genie.visible && genieShown > 0.5 && Math.random() < 0.35) emit(TEX.smoke, sp, new THREE.Vector3(rnd(0.15) + 0.15, 0.6, rnd(0.15)), 1, 0.22);
@@ -1183,11 +1400,15 @@ window.addEventListener('resize', function () {
 
 /* ================= 開始 ================= */
 updateHud();
+save();
 if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else showRub();
+if (mergedMsg) setTimeout(function () { toast(mergedMsg); mergedMsg = ''; }, 1500);
+setTimeout(checkPending, 2500);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { save(); updateHud(); if (mergedMsg) { toast(mergedMsg); mergedMsg = ''; } checkPending(); } });
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { S: S, ACT: ACT, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
