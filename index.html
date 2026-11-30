@@ -91,7 +91,7 @@ transition:opacity .3s;pointer-events:none;z-index:9;text-align:center;max-width
 <div id="loading">神燈甦醒中…</div>
 <div id="stage"></div>
 <div class="hud">
-  <span class="chip">金紙 <b id="hPaper">0</b></span>
+  <span class="chip">金紙 <b id="hPaper">0</b> 疊</span>
   <span class="chip">陰德 <b id="hMerit">0</b></span>
   <span class="chip">精靈 <b id="hMood">平和</b></span>
   <span class="chip">今日願望 <b id="hWish">0/3</b></span>
@@ -102,6 +102,7 @@ transition:opacity .3s;pointer-events:none;z-index:9;text-align:center;max-width
 <div id="bubble"><div class="who" id="bWho">精靈</div><div id="bText"></div></div>
 <div class="panel" id="panel"></div>
 <div id="toast"></div>
+<label id="hapt" aria-hidden="true" style="position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;overflow:hidden"><input type="checkbox" switch tabindex="-1"></label>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -533,20 +534,21 @@ function furnaceMouthWorld() { return furnace.localToWorld(new THREE.Vector3(0, 
 /* 紙疊：放在爐口前的石台上 */
 var stackTopMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
 var stackSideMat = new THREE.MeshStandardMaterial({ color: 0xd7b25a, roughness: 0.9 });
-var stack = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1, 0.2), [stackSideMat, stackSideMat, stackTopMat, stackSideMat, stackSideMat, stackSideMat]);
+var stack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1, 0.21), [stackSideMat, stackSideMat, stackTopMat, stackSideMat, stackSideMat, stackSideMat]);
 var STACK_BASE = new THREE.Vector3(-0.34, 0.66, 0.6);
 stack.position.copy(STACK_BASE); stack.rotation.y = 0.2;
 stack.visible = false; furnace.add(stack);
 function stackTopWorld() { return furnace.localToWorld(new THREE.Vector3(STACK_BASE.x, STACK_BASE.y + (stack.visible ? stack.scale.y : 0), STACK_BASE.z)); }
 function updateStack() {
-  var n = burnQ.length;
-  stack.visible = n > 0;
-  if (!n) return;
-  stack.scale.y = Math.min(0.25, 0.01 * n + 0.01);
+  var left = typeof bCur !== 'undefined' && bCur ? bCur.left : (burnQ.length ? STACK_N : 0);
+  stack.visible = left > 0;
+  if (!left) return;
+  stack.scale.y = 0.004 + 0.0024 * left;   // 50 張約 12 公分高
   stack.position.y = STACK_BASE.y + stack.scale.y / 2;
-  stackTopMat.map = paperTex(burnQ[0].key); stackTopMat.needsUpdate = true;
+  var key = bCur ? bCur.key : burnQ[0].key;
+  if (stackTopMat.map !== paperTex(key)) { stackTopMat.map = paperTex(key); stackTopMat.needsUpdate = true; }
 }
-var burnQ = [], burnCtx = null, held = null;
+var burnQ = [], burnCtx = null;
 
 /* ---------- 口湖水岸與水狀 ---------- */
 var WATER_X = -9;
@@ -674,18 +676,41 @@ function updateParticles(dt) {
 /* 飛行的金紙 */
 var flyers = [];
 var paperTexCache = {};
+var PAPER_LOOK = {
+  tian: { paper: '#efd68f', foil: 'gold', mark: '天' },
+  shou: { paper: '#edd28c', foil: 'gold', mark: '壽' },
+  ge:   { paper: '#ead08a', foil: 'gold' },
+  fu:   { paper: '#e8cb7e', foil: 'gold', mark: '福' },
+  yin:  { paper: '#e4d5a6', foil: 'silver' }
+};
 function paperTex(key) {
   if (paperTexCache[key]) return paperTexCache[key];
-  var col = PAPER[key].color;
-  paperTexCache[key] = canvasTex(64, 64, function (x) {
-    x.fillStyle = key === 'yin' ? '#9aa6b4' : '#d7b25a'; x.fillRect(0, 0, 64, 64);
-    x.fillStyle = col; x.fillRect(16, 16, 32, 32);
-    x.fillStyle = key === 'yin' ? '#5a6878' : '#a2271a'; x.fillRect(22, 26, 20, 4); x.fillRect(22, 34, 20, 4);
+  var k = PAPER_LOOK[key], seed = key.length * 977 + key.charCodeAt(0);
+  var r = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  paperTexCache[key] = canvasTex(120, 156, function (g, W, H) {
+    g.fillStyle = k.paper; g.fillRect(0, 0, W, H);
+    for (var i = 0; i < 450; i++) {   // 竹紙纖維與斑點
+      g.fillStyle = r() < 0.5 ? 'rgba(120,80,20,' + (0.05 + r() * 0.1) + ')' : 'rgba(255,250,220,' + (0.08 + r() * 0.14) + ')';
+      var x = r() * W, y = r() * H;
+      if (r() < 0.3) { g.save(); g.translate(x, y); g.rotate(r() * 3); g.fillRect(0, 0, 2 + r() * 5, 0.6); g.restore(); } else g.fillRect(x, y, 1, 1);
+    }
+    var eg = g.createRadialGradient(W / 2, H / 2, W * 0.3, W / 2, H / 2, W * 0.85); eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(1, 'rgba(110,60,10,.28)');
+    g.fillStyle = eg; g.fillRect(0, 0, W, H);
+    var fs = key === 'fu' ? 46 : 52, fx = W / 2 - fs / 2, fy = H * 0.47 - fs / 2, fg = g.createLinearGradient(fx, fy, fx + fs, fy + fs);
+    if (k.foil === 'gold') { fg.addColorStop(0, '#b8841e'); fg.addColorStop(0.35, '#f7dc7a'); fg.addColorStop(0.55, '#c9962c'); fg.addColorStop(1, '#f2cf62'); }
+    else { fg.addColorStop(0, '#8e959c'); fg.addColorStop(0.35, '#f2f5f7'); fg.addColorStop(0.55, '#a9b0b6'); fg.addColorStop(1, '#e4e8eb'); }
+    g.fillStyle = fg; g.fillRect(fx, fy, fs, fs);
+    if (k.mark) {
+      g.strokeStyle = 'rgba(178,24,24,.88)'; g.lineWidth = 2; g.strokeRect(fx + 5, fy + 5, fs - 10, fs - 10);
+      g.fillStyle = 'rgba(178,24,24,.9)'; g.font = '900 ' + Math.round(fs * 0.58) + 'px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k.mark, W / 2, fy + fs / 2 + 2);
+    }
+    g.strokeStyle = 'rgba(160,30,20,.55)'; g.lineWidth = 1; g.strokeRect(W - 17, H * 0.42, 8, 23);
   });
   return paperTexCache[key];
 }
+var PAPER_GEO = new THREE.PlaneGeometry(0.16, 0.21);
 function makePaperMesh(key) {
-  return new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ map: paperTex(key), side: THREE.DoubleSide, transparent: true }));
+  return new THREE.Mesh(PAPER_GEO, new THREE.MeshBasicMaterial({ map: paperTex(key), side: THREE.DoubleSide, transparent: true }));
 }
 function launchPaper(key, mesh, from, blowOut, dur) {
   mesh.position.copy(from);
@@ -705,13 +730,13 @@ function updateFlyers(dt) {
     if (f.blow && f.t > 1 && !f.out) { f.out = true; f.from = f.m.position.clone(); f.to = f.from.clone().add(new THREE.Vector3(1.5 + Math.random(), 1.8, 1 + rnd(2))); f.t = 0; f.dur = 1.2; }
     if (f.t >= 1) {
       flyers.splice(i, 1);
-      if (f.out) { scene.remove(f.m); burnChanged(); continue; }
+      if (f.out) { scene.remove(f.m); f.m.material.dispose(); burnChanged(); continue; }
       var mp = furnaceMouthWorld();
       f.m.position.copy(mp).add(new THREE.Vector3(rnd(0.16), -0.06 + rnd(0.06), 0.06));
       f.m.rotation.set(rnd(0.6) - 0.3, rnd(0.8), rnd(1.2));
       burners.push({ m: f.m, t: 0, key: f.key });
-      for (var k = 0; k < 4; k++) emit(f.key === 'yin' ? TEX.ghost : TEX.fire, mp.clone().add(new THREE.Vector3(rnd(0.2), 0.1, 0)), new THREE.Vector3(rnd(0.5), 1 + Math.random(), rnd(0.3)), 0.9, 0.45);
-      fireBoost += 0.35; buzz(6);
+      for (var k = 0; k < 2; k++) emit(f.key === 'yin' ? TEX.ghost : TEX.fire, mp.clone().add(new THREE.Vector3(rnd(0.2), 0.1, 0)), new THREE.Vector3(rnd(0.5), 1 + Math.random(), rnd(0.3)), 0.9, 0.4);
+      fireBoost = Math.min(2, fireBoost + 0.12); burnHeat = Math.min(1, burnHeat + 0.3); burnSnd('ignite');
       burnChanged();
       continue;
     }
@@ -723,7 +748,7 @@ function updateFlyers(dt) {
 var cWhite = new THREE.Color(1, 1, 1), cHot = new THREE.Color(1, 0.55, 0.2), cChar = new THREE.Color(0.08, 0.06, 0.05);
 function updateBurners(dt) {
   for (var i = burners.length - 1; i >= 0; i--) {
-    var b = burners[i]; b.t += dt / 1.4;
+    var b = burners[i]; b.t += dt / 1.0;
     var mat = b.m.material, t = b.t;
     if (t < 0.35) mat.color.copy(cWhite).lerp(cHot, t / 0.35);
     else mat.color.copy(cHot).lerp(cChar, Math.min(1, (t - 0.35) / 0.4));
@@ -731,9 +756,9 @@ function updateBurners(dt) {
     b.m.scale.set(1 - t * 0.6, 1 - t * 0.75, 1);
     b.m.rotation.x += dt * (1.5 + t * 3); b.m.rotation.y += dt * 0.8;
     b.m.position.y += dt * 0.12;
-    if (Math.random() < 0.5) emit(b.key === 'yin' ? TEX.ghost : TEX.ember, b.m.position.clone().add(new THREE.Vector3(rnd(0.15), 0, 0)), new THREE.Vector3(rnd(0.4), 0.7 + Math.random() * 0.8, rnd(0.2)), 0.8 + Math.random() * 0.6, 0.06 + Math.random() * 0.05);
-    if (t > 0.5 && Math.random() < 0.25) emit(TEX.ash, b.m.position.clone(), new THREE.Vector3(rnd(0.3), 0.4 + Math.random() * 0.4, rnd(0.2)), 2.2, 0.09, false);
-    if (t >= 1) { scene.remove(b.m); b.m.material.dispose(); b.m.geometry.dispose(); burners.splice(i, 1); burnChanged(); }
+    if (Math.random() < 0.3) emit(b.key === 'yin' ? TEX.ghost : TEX.ember, b.m.position.clone().add(new THREE.Vector3(rnd(0.15), 0, 0)), new THREE.Vector3(rnd(0.4), 0.7 + Math.random() * 0.8, rnd(0.2)), 0.8 + Math.random() * 0.6, 0.06 + Math.random() * 0.05);
+    if (t > 0.5 && Math.random() < 0.12) emit(TEX.ash, b.m.position.clone(), new THREE.Vector3(rnd(0.3), 0.4 + Math.random() * 0.4, rnd(0.2)), 2.2, 0.09, false);
+    if (t >= 1) { scene.remove(b.m); b.m.material.dispose(); burners.splice(i, 1); burnChanged(); }
   }
 }
 var fireBoost = 0;
@@ -812,11 +837,11 @@ cv.addEventListener('pointerdown', function (e) {
   if (!pts[e.pointerId]) nPts++;
   pts[e.pointerId] = { x: e.clientX, y: e.clientY };
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-  if (nPts >= 2) { pinch = { d: ptDist(), z: zoomTarget }; pinchLock = true; pointerDown = false; waterDrag = false; dropHeld(false); return; }
+  if (nPts >= 2) { pinch = { d: ptDist(), z: zoomTarget }; pinchLock = true; pointerDown = false; waterDrag = false; bSwipe = null; return; }
   if (pinchLock) return;
   pointerDown = true; lastX = e.clientX; lastY = e.clientY;
   if (mode === 'water') { waterDrag = true; waterAng = null; }
-  if (mode === 'burning') grabPaper(e.clientX, e.clientY);
+  if (mode === 'burning') bSwipeStart(e.clientX, e.clientY);
 });
 cv.addEventListener('pointermove', function (e) {
   if (pts[e.pointerId]) { pts[e.pointerId].x = e.clientX; pts[e.pointerId].y = e.clientY; }
@@ -824,7 +849,6 @@ cv.addEventListener('pointermove', function (e) {
   if (!pointerDown || pinchLock) return;
   var dx = e.clientX - lastX, dy = e.clientY - lastY, d = Math.sqrt(dx * dx + dy * dy);
   lastX = e.clientX; lastY = e.clientY;
-  if (held) { moveHeld(e.clientX, e.clientY, d); return; }
   if (mode === 'rub' && hit(lamp, e.clientX, e.clientY)) {
     rub += d; rubHeat = Math.min(1, rubHeat + d / 400);
     if (Math.random() < 0.3) emit(TEX.spark, lamp.position.clone().add(new THREE.Vector3(rnd(0.8), 0.4 + Math.random() * 0.4, 0.4)), new THREE.Vector3(rnd(0.6), 0.6, 0.3), 0.6, 0.12);
@@ -849,8 +873,8 @@ function up(e) {
   if (pts[e.pointerId]) { delete pts[e.pointerId]; nPts--; }
   if (nPts < 2) pinch = null;
   if (nPts <= 0) { nPts = 0; pinchLock = false; }
-  if (held) dropHeld(true);
-  pointerDown = false; waterDrag = false;
+  if (bSwipe && !pinchLock && mode === 'burning') bSwipeEnd(e.clientX, e.clientY);
+  bSwipe = null; pointerDown = false; waterDrag = false;
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', function (e) { e.preventDefault(); setZoom(zoomTarget * (1 + e.deltaY * 0.0015)); }, { passive: false });
@@ -860,53 +884,133 @@ $('zReset').addEventListener('click', function () { setZoom(1); });
 $('zIn').addEventListener('click', function () { setZoom(zoomTarget / 1.25); });
 $('zOut').addEventListener('click', function () { setZoom(zoomTarget * 1.25); });
 
-/* 拖金紙進金爐 */
-var dragPlane = new THREE.Plane(), dragHit = new THREE.Vector3(), camDir = new THREE.Vector3();
-function grabPaper(x, y) {
-  if (!burnQ.length || !hit(stack, x, y) && !hit(furnace, x, y)) return;
-  var item = burnQ.shift(); updateStack();
-  var m = makePaperMesh(item.key); m.position.copy(stackTopWorld()); m.rotation.x = -Math.PI / 2.4; m.scale.setScalar(1.8); scene.add(m);
-  held = { item: item, m: m, moved: 0 };
-  camera.getWorldDirection(camDir);
-  dragPlane.setFromNormalAndCoplanarPoint(camDir.clone().negate(), furnaceMouthWorld());
-  buzz(5); burnPanel();
+/* ================= 燒金紙（參考族譜）：一疊 50 張，往上滑或點一下送一張，整疊化自動送 ================= */
+var STACK_N = 50, bCur = null, bAuto = 0, bSwipe = null, burnHeat = 0;
+function sendSheet(gesture) {
+  if (!bCur) {
+    if (!burnQ.length) return false;
+    var st = burnQ.shift(); bCur = { key: st.key, left: STACK_N, blowRate: st.blowRate || 0 };
+  }
+  bCur.left--; burnCtx.sent++;
+  var from = stackTopWorld().add(new THREE.Vector3(rnd(0.06), 0.02, 0.04));
+  var m = makePaperMesh(bCur.key); m.rotation.x = -Math.PI / 2.6;
+  launchPaper(bCur.key, m, from, Math.random() < bCur.blowRate, 0.42);
+  burnSnd('whoosh'); if (gesture !== false) haptic(bAuto ? 8 : 22);
+  if (bCur.left <= 0) {
+    burnCtx.stackDone++;
+    floatText('第 ' + burnCtx.stackDone + ' 疊化畢');
+    bCur = null;
+    if (bAuto && bAuto.one) stopAuto();
+  }
+  updateStack(); burnPanelSoon();
+  return true;
 }
-function moveHeld(x, y, d) {
-  held.moved += d;
-  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
-  if (ray.ray.intersectPlane(dragPlane, dragHit)) held.m.position.lerp(dragHit, 0.6);
-  held.m.rotation.z = Math.sin(elapsed * 6) * 0.2;
-  if (held.m.position.distanceTo(furnaceMouthWorld()) < 0.45) dropHeld(true);
+function stopAuto() { if (bAuto) { clearInterval(bAuto.id); bAuto = 0; } burnPanelSoon(); }
+function startAuto(all) {
+  stopAuto();
+  var ms = all ? 70 : 140;
+  bAuto = { one: !all, id: setInterval(function () { if (mode !== 'burning' || !sendSheet(false)) stopAuto(); }, ms) };
+  haptic(30); burnPanel();
 }
-function dropHeld(release) {
-  if (!held) return;
-  var h = held; held = null;
-  var near = h.m.position.distanceTo(furnaceMouthWorld()) < 0.75;
-  if (release && (near || h.moved < 12)) { launchPaper(h.item.key, h.m, h.m.position.clone(), h.item.blow, near ? 0.3 : 0.7); }
-  else { scene.remove(h.m); burnQ.unshift(h.item); updateStack(); }
-  burnPanel();
+function bSwipeStart(x, y) { bSwipe = { x0: x, y0: y, x: x, y: y, t0: performance.now() }; burnSnd('rustle'); }
+function bSwipeEnd(x, y) {
+  var d = bSwipe; bSwipe = null; if (!d) return;
+  var dy = y - d.y0, dx = x - d.x0, dt = Math.max(1, performance.now() - d.t0), v = dy / dt;
+  if (dy < -50 || (v < -0.45 && dy < -15) || (Math.abs(dy) < 8 && Math.abs(dx) < 8 && dt < 400)) sendSheet(true);   // 往上滑，或輕點一下
 }
+var floatEl = null;
+function floatText(t) {
+  if (!floatEl) { floatEl = document.createElement('div'); floatEl.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,0);color:#ffcf7a;font-size:20px;font-weight:700;text-shadow:0 2px 8px #000;pointer-events:none;z-index:9;transition:transform 1.6s ease-out,opacity 1.6s;opacity:0'; document.body.appendChild(floatEl); }
+  floatEl.textContent = t; floatEl.style.transition = 'none'; floatEl.style.opacity = '1'; floatEl.style.transform = 'translate(-50%,0)';
+  void floatEl.offsetWidth;
+  floatEl.style.transition = 'transform 1.6s ease-out,opacity 1.6s'; floatEl.style.transform = 'translate(-50%,-60px)'; floatEl.style.opacity = '0';
+}
+var bpT = 0;
+function burnPanelSoon() { if (!bpT) bpT = setTimeout(function () { bpT = 0; burnPanel(); }, 120); }
 function burnPanel() {
   if (mode !== 'burning' || !burnCtx) return;
-  var done = burnCtx.n - burnQ.length - (held ? 1 : 0);
-  render('<div class="hint">點一下爐口前的紙疊，把金紙<b>一張張送進金爐</b>（也可拖曳）</div>' +
-    '<div class="meter"><i style="width:' + Math.round(done / burnCtx.n * 100) + '%"></i></div>' +
-    '<div class="stat" style="text-align:center">已投入 ' + done + ' / ' + burnCtx.n + '</div>' +
-    (burnQ.length ? '<div class="row"><button class="btn ghost" data-act="allIn">剩下的全部投入</button></div>' : ''));
+  var c = burnCtx, left = bCur ? bCur.left : (burnQ.length ? STACK_N : 0);
+  var hint = c.sent ? '' : '<div class="hint">在畫面上<b>往上滑</b>或點一下，送一張金紙進爐口</div>';
+  render(hint + '<div class="meter"><i style="width:' + Math.round(c.sent / c.sheets * 100) + '%"></i></div>' +
+    '<div class="stat" style="text-align:center">已化 ' + c.sent + ' / ' + c.sheets + ' 張・' + c.stackDone + ' / ' + c.stacks + ' 疊' +
+    (left ? '・這疊剩 ' + left + ' 張' : '') + '</div>' +
+    (left ? '<div class="row"><button class="btn ghost" data-act="stackAuto">' + (bAuto && bAuto.one ? '暫停' : '整疊化（剩 ' + left + ' 張）') + '</button>' +
+      '<button class="btn ghost" data-act="allAuto">' + (bAuto && !bAuto.one ? '暫停' : '全部化完') + '</button></div>' : ''));
 }
 function burnChanged() {
-  if (mode === 'burning' && burnCtx && !burnCtx.done && !burnQ.length && !held && !flyers.length && !burners.length) {
-    burnCtx.done = true; var fn = burnCtx.finish; setTimeout(fn, 700);
+  if (mode === 'burning' && burnCtx && !burnCtx.done && !burnQ.length && !bCur && !flyers.length && !burners.length) {
+    burnCtx.done = true; stopAuto(); var fn = burnCtx.finish; setTimeout(fn, 700);
   }
-  burnPanel();
 }
-function startBurn(sel, finish) {
-  burnQ = []; var n = 0;
-  for (var i = 0; i < PAPER_KEYS.length; i++) for (var c = 0; c < sel[PAPER_KEYS[i]]; c++) { burnQ.push({ key: PAPER_KEYS[i], blow: false }); n++; }
-  for (i = burnQ.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = burnQ[i]; burnQ[i] = burnQ[j]; burnQ[j] = t; }
-  burnCtx = { n: n, finish: finish, done: false };
+function startBurn(sel, finish, blowRates) {
+  burnQ = []; bCur = null; stopAuto(); var n = 0;
+  for (var i = 0; i < PAPER_KEYS.length; i++) for (var c = 0; c < sel[PAPER_KEYS[i]]; c++) { burnQ.push({ key: PAPER_KEYS[i], blowRate: (blowRates && blowRates[PAPER_KEYS[i]]) || 0 }); n++; }
+  burnCtx = { stacks: n, sheets: n * STACK_N, sent: 0, stackDone: 0, finish: finish, done: false };
   mode = 'burning'; camGo('furnace'); updateStack(); burnPanel();
+}
+
+/* 聲音（同族譜）：送紙「咻」、拿紙沙沙、著火呼一聲＋劈啪、爐火底噪 */
+var noiseBuf = null, fireAmb = null, lastIgnite = 0;
+function burnAC() {
+  if (!actx) { try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) {} }
+  if (!actx) return null;
+  if (actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
+  if (!noiseBuf) { var len = actx.sampleRate * 2; noiseBuf = actx.createBuffer(1, len, actx.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
+  return actx;
+}
+function burnSnd(type) {
+  if (!S.voice) return;
+  try {
+    var ac = burnAC(); if (!ac) return;
+    var t = ac.currentTime;
+    if (type === 'ignite') { if (t - lastIgnite < 0.09) return; lastIgnite = t; }
+    var src = ac.createBufferSource(); src.buffer = noiseBuf;
+    var f = ac.createBiquadFilter(), gn = ac.createGain(); src.connect(f); f.connect(gn); gn.connect(ac.destination);
+    if (type === 'whoosh') {
+      f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(2200, t + 0.32);
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.32, t + 0.08); gn.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      src.start(t, Math.random()); src.stop(t + 0.45);
+    } else if (type === 'rustle') {
+      f.type = 'highpass'; f.frequency.value = 2500; gn.gain.setValueAtTime(0.12, t); gn.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      src.start(t, Math.random()); src.stop(t + 0.14);
+    } else if (type === 'ignite') {
+      f.type = 'lowpass'; f.frequency.value = 900; gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.35, t + 0.06); gn.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      src.start(t, Math.random()); src.stop(t + 0.95);
+      for (var i = 0; i < 9; i++) crackle(ac, t + Math.random() * 0.9, 0.1 + Math.random() * 0.2);
+    }
+  } catch (e) {}
+}
+function crackle(ac, t, amp) {
+  var src = ac.createBufferSource(); src.buffer = noiseBuf;
+  var f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 3000; f.Q.value = 2;
+  var gn = ac.createGain(); gn.gain.setValueAtTime(amp, t); gn.gain.exponentialRampToValueAtTime(0.001, t + 0.015 + Math.random() * 0.03);
+  src.connect(f); f.connect(gn); gn.connect(ac.destination); src.start(t, Math.random() * 1.5); src.stop(t + 0.06);
+}
+function fireAmbient(on, dt) {
+  burnHeat = Math.max(0, burnHeat - dt * 0.22);
+  if (on && S.voice && actx && actx.state === 'running') {
+    if (!fireAmb) {
+      try {
+        burnAC();
+        var src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        var f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+        var g = actx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(actx.destination); src.start();
+        fireAmb = { src: src, g: g };
+      } catch (e) { return; }
+    }
+    try {
+      fireAmb.g.gain.setTargetAtTime(0.05 + burnHeat * 0.16, actx.currentTime, 0.2);
+      if (Math.random() < 0.04 + burnHeat * 0.35) crackle(actx, actx.currentTime + Math.random() * 0.05, 0.04 + burnHeat * 0.16 * Math.random());
+    } catch (e) {}
+  } else if (fireAmb) {
+    var a = fireAmb; fireAmb = null;
+    try { a.g.gain.setTargetAtTime(0, actx.currentTime, 0.15); setTimeout(function () { try { a.src.stop(); } catch (e) {} }, 600); } catch (e) {}
+  }
+}
+/* 震動：Android 用 vibrate；iPhone（iOS 18 起）用切換開關觸發觸覺回饋（同族譜） */
+function haptic(ms) {
+  try { if (navigator.vibrate && navigator.vibrate(ms || 18)) return; } catch (e) {}
+  try { document.getElementById('hapt').click(); } catch (e) {}
 }
 
 /* ================= 遊戲狀態 ================= */
@@ -1026,7 +1130,7 @@ function localPrice(wish) {
   var L = lines[r.c];
   var cur = r.meritOnly ? 'merit' : r.c === 'love' ? 'time' : r.c === 'wisdom' ? 'memory' : 'paper';
   var hours = r.w * 2, frags = Math.max(1, Math.ceil(r.w / 3));
-  var priceTxt = cur === 'merit' ? '去口湖牽水狀，積夠陰德再來。' : cur === 'time' ? '緣分急不得，用 ' + hours + ' 個小時來換。' : cur === 'memory' ? '智慧要拿記憶來換，獻上 ' + frags + ' 段記憶。' : '拿 ' + amount + ' 張' + PAPER[r.paper].name + '來。';
+  var priceTxt = cur === 'merit' ? '去口湖牽水狀，積夠陰德再來。' : cur === 'time' ? '緣分急不得，用 ' + hours + ' 個小時來換。' : cur === 'memory' ? '智慧要拿記憶來換，獻上 ' + frags + ' 段記憶。' : '拿 ' + amount + ' 疊' + PAPER[r.paper].name + '來（一疊 50 張）。';
   return {
     currency: cur, hours: hours, fragments: frags,
     category: r.c, weight: r.w, paper: r.paper, amount: amount,
@@ -1044,14 +1148,14 @@ function aiPrice(wish) {
     '{"category":"wealth|love|study|health|career|wisdom|merit|other",' +
     '"weight":1到10的整數（願望分量）,' +
     '"paper":"tian|shou|ge|fu"（tian=天金 給大願如事業健康；shou=壽金 中願；ge=刈金 日常小願；fu=福金 很小的願）,' +
-    '"amount":整數（tian 1到4張，shou 2到8張，ge 3到15張，fu 5到30張，依分量決定）,' +
+    '"amount":整數，單位是「疊」（一疊 50 張）（tian 1到4疊，shou 2到8疊，ge 3到15疊，fu 5到30疊，依分量決定）,' +
     '"currency":"paper|time|memory|merit"（代價種類：財富、事業、健康、考試、其他用 paper 金紙；愛情、緣分、人際、復合用 time 時間；智慧、聰明、領悟、記憶力用 memory 記憶碎片；逝者安息、超度用 merit 陰德）,' +
     '"hours":整數（currency 為 time 時要等待的小時數 1到48，否則 0）,' +
     '"fragments":整數（currency 為 memory 時要獻上的記憶碎片數 1到3，否則 0）,' +
     '"meritOnly":布林（currency 為 merit 時為 true，金紙買不到）,' +
     '"meritNeed":整數（meritOnly 為 true 時需要的陰德點數 2到6，否則 0）,' +
     '"altruistic":布林（願望是否為了別人）,' +
-    '"speech":"精靈開價的台詞，繁體中文，40字內，依 currency 說出代價：幾張哪種金紙、要等幾小時、要幾段記憶，或金紙買不到要去口湖牽水狀積陰德",' +
+    '"speech":"精靈開價的台詞，繁體中文，40字內，依 currency 說出代價：幾疊哪種金紙、要等幾小時、要幾段記憶，或金紙買不到要去口湖牽水狀積陰德",' +
     '"fulfill":"敬獻足額時願望如何實現，繁體中文，50字內，溫暖具體",' +
     '"twist":"敬獻不足時願望只照字面實現的猴爪式反轉結果，繁體中文，50字內，幽默但不殘忍、不涉及死傷",' +
     '"suspicious":"玩家給太多時精靈起疑的台詞，30字內"}' +
@@ -1107,8 +1211,8 @@ function showQuote() {
     h += '<div class="row">' + (have >= q.fragments ? '<button class="btn" data-act="payMemory">獻上記憶</button>' : '<button class="btn" data-act="goMem">去收集記憶碎片</button>') +
       '<button class="btn ghost" data-act="cancel">放棄</button></div>';
   } else {
-    h += '<div class="price">' + PAPER[q.paper].name + ' × ' + q.amount + '</div>' +
-      '<div class="stat">你有 ' + PAPER[q.paper].name + ' ' + S.papers[q.paper] + ' 張；其他金紙也可湊數（打八折）</div></div>';
+    h += '<div class="price">' + PAPER[q.paper].name + ' ' + q.amount + ' 疊</div>' +
+      '<div class="stat">你有 ' + PAPER[q.paper].name + ' ' + S.papers[q.paper] + ' 疊（一疊 50 張）；其他金紙也可湊數（打八折）</div></div>';
     h += '<div class="row"><button class="btn" data-act="toOffer">準備敬獻</button>' +
       (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價</button>') +
       '<button class="btn ghost" data-act="cancel">放棄</button></div>';
@@ -1125,10 +1229,10 @@ function newOffer() {
 function offerCount() { var n = 0; for (var k in offer.sel) n += offer.sel[k]; return n; }
 function showOffer() {
   mode = 'offer'; camGo('furnace');
-  var h = tabsHtml() + '<div class="stat" style="margin-top:0">精靈要：<b style="color:#f3c96b">' + PAPER[quote.paper].name + ' × ' + quote.amount + '</b>　先拜、再摺、再投入金爐</div><div class="papers">';
+  var h = tabsHtml() + '<div class="stat" style="margin-top:0">精靈要：<b style="color:#f3c96b">' + PAPER[quote.paper].name + ' ' + quote.amount + ' 疊</b>　先拜、再摺、再化</div><div class="papers">';
   for (var i = 0; i < PAPER_KEYS.length; i++) {
     var k = PAPER_KEYS[i];
-    h += '<div class="paper' + (k === 'yin' ? ' yin' : '') + '"><div class="nm">' + PAPER[k].name + '</div><div class="cnt">' + offer.sel[k] + '</div><div class="st">剩 ' + S.papers[k] + '</div>' +
+    h += '<div class="paper' + (k === 'yin' ? ' yin' : '') + '"><div class="nm">' + PAPER[k].name + '</div><div class="cnt">' + offer.sel[k] + '</div><div class="st">剩 ' + S.papers[k] + ' 疊</div>' +
       '<div class="pm"><button data-act="dec" data-arg="' + k + '">−</button><button data-act="inc" data-arg="' + k + '">+</button></div></div>';
   }
   var n = offerCount();
@@ -1158,6 +1262,8 @@ function burn() {
   save(); updateHud();
   var outcome = ratio < 1 ? 'twist' : 'full';
   var bows = offer.bows, hasYin = sel.yin > 0;
+  var br = ratio < 1 ? clamp(1 - ratio, 0, 0.6) * 0.5 : 0;
+  var blowRates = { tian: br, shou: br, ge: br, fu: br, yin: 0 };
   startBurn(sel, function () {
     var text, moodDelta = 0, extra = '';
     if (hasYin) { moodDelta -= 1; extra = '（銀紙飄進了陰界，精靈皺了皺眉。）'; }
@@ -1170,15 +1276,11 @@ function burn() {
     recordWish(q, outcome, text);
     showResult(outcome, text, extra, ratio);
     busy = false;
-  });
+  }, blowRates);
   // 敬獻不足：部分金紙會被風吹出爐外
-  if (ratio < 1) {
-    var gold = []; for (var i = 0; i < burnQ.length; i++) if (burnQ[i].key !== 'yin') gold.push(burnQ[i]);
-    var blowN = Math.round(gold.length * clamp(1 - ratio, 0, 0.6));
-    for (i = 0; i < blowN; i++) gold[Math.floor(Math.random() * gold.length)].blow = true;
-  }
+  // （被風吹出爐外的比例已在 startBurn 依達成率設定）
   if (hasYin) say('……誰叫你燒銀紙的？那是給陰界的朋友。好兄弟們很開心，但我可不收。', '精靈', false, true);
-  else say(outcome === 'twist' ? '嗯…先燒吧，我看著。' : '好，一張一張燒，心誠則靈。', '精靈');
+  else say(outcome === 'twist' ? '嗯…先燒吧，我看著。' : '好，一張一張化，心誠則靈。', '精靈');
 }
 
 function recordWish(q, outcome, text) {
@@ -1263,14 +1365,14 @@ function showTemple() {
   if (!tSel) tSel = { tian: 0, shou: 0, ge: 0, fu: 0, yin: 0 };
   var pend = pendingThanks().length;
   var h = tabsHtml() + '<div class="lore" style="background:rgba(140,60,20,.22);color:#f1dfc0">' +
-    (pend ? '有 <b>' + pend + '</b> 個願望待還願（燒 6 點以上）。' : '燒金紙敬天謝神；') + '銀紙 5 張以上普渡，陰德 +1。</div><div class="papers">';
+    (pend ? '有 <b>' + pend + '</b> 個願望待還願（燒 6 點以上）。' : '燒金紙敬天謝神；') + '銀紙 5 疊以上普渡，陰德 +1。（一疊 50 張）</div><div class="papers">';
   for (var i = 0; i < PAPER_KEYS.length; i++) {
     var k = PAPER_KEYS[i];
-    h += '<div class="paper' + (k === 'yin' ? ' yin' : '') + '"><div class="nm">' + PAPER[k].name + '</div><div class="cnt">' + tSel[k] + '</div><div class="st">剩 ' + S.papers[k] + '</div>' +
+    h += '<div class="paper' + (k === 'yin' ? ' yin' : '') + '"><div class="nm">' + PAPER[k].name + '</div><div class="cnt">' + tSel[k] + '</div><div class="st">剩 ' + S.papers[k] + ' 疊</div>' +
       '<div class="pm"><button data-act="tDec" data-arg="' + k + '">−</button><button data-act="tInc" data-arg="' + k + '">+</button></div></div>';
   }
   var n = 0; for (k in tSel) n += tSel[k];
-  render(h + '</div><div class="row"><button class="btn red" data-act="tBurn"' + (n ? '' : ' disabled') + '>開始燒（' + n + ' 張）</button></div>');
+  render(h + '</div><div class="row"><button class="btn red" data-act="tBurn"' + (n ? '' : ' disabled') + '>開始燒（' + n + ' 疊・' + n * 50 + ' 張）</button></div>');
 }
 function templeBurn() {
   var sel = tSel, k, gold = 0, n = 0;
@@ -1463,10 +1565,10 @@ var ACT = {
     var chance = 0.25 + S.mood * 0.05;
     if (Math.random() < chance) {
       quote.amount = Math.max(1, Math.floor(quote.amount * 0.8));
-      say('哼……看在你誠懇的份上，算你便宜一點：' + PAPER[quote.paper].name + ' ' + quote.amount + ' 張。', '精靈', false, true);
+      say('哼……看在你誠懇的份上，算你便宜一點：' + PAPER[quote.paper].name + ' ' + quote.amount + ' 疊。', '精靈', false, true);
     } else {
       quote.amount += 1; S.mood = clamp(S.mood - 1, 0, 10); save(); updateHud();
-      say('討價還價？價錢漲了，' + PAPER[quote.paper].name + ' ' + quote.amount + ' 張。', '精靈', false, true);
+      say('討價還價？價錢漲了，' + PAPER[quote.paper].name + ' ' + quote.amount + ' 疊。', '精靈', false, true);
     }
     showQuote();
   },
@@ -1486,11 +1588,8 @@ var ACT = {
     offer.folded = Math.min(n, offer.folded + Math.max(1, Math.ceil(n / 6))); buzz(6); showOffer();
   },
   burn: function () { if (!busy) burn(); },
-  allIn: function () {
-    var d = 0;
-    while (burnQ.length) { var it = burnQ.shift(); throwPaper(it.key, d, it.blow); d += Math.max(70, 700 / burnCtx.n); }
-    updateStack(); setTimeout(burnPanel, d + 50);
-  },
+  stackAuto: function () { if (bAuto && bAuto.one) stopAuto(); else startAuto(false); },
+  allAuto: function () { if (bAuto && !bAuto.one) stopAuto(); else startAuto(true); },
   tInc: function (k) { if (tSel[k] < S.papers[k]) { tSel[k]++; showTemple(); } else toast(PAPER[k].name + '不夠了'); },
   tDec: function (k) { if (tSel[k] > 0) { tSel[k]--; showTemple(); } },
   tBurn: function () { templeBurn(); },
@@ -1608,6 +1707,7 @@ function loop() {
   waterGroup.userData.water.material.color.setHSL(0.58, 0.5, 0.2 + Math.sin(elapsed * 0.8) * 0.02);
 
   updateParticles(dt); updateFlyers(dt); updateBurners(dt); updateSouls(dt);
+  fireAmbient(camTo === CAM.furnace && (mode === 'burning' || mode === 'temple' || mode === 'offer' || mode === 'result'), dt);
   renderer.render(scene, camera);
 }
 
