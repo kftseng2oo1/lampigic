@@ -1,4 +1,4 @@
-var CACHE = 'lampigic-v18';
+var CACHE = 'lampigic-v20';
 var ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];
 self.addEventListener('install', function (e) {
