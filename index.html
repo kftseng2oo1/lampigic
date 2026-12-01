@@ -1607,21 +1607,30 @@ function makeLanternTex(texts) {
     }
   });
 }
-var lantern = new THREE.Group(), lanFire, lanLight;
+var lantern = new THREE.Group(), lanFire, lanLight, lanFlame;
 (function () {
-  lanMat = new THREE.MeshStandardMaterial({ map: makeLanternTex(['平安', '健康', '財運', '闔家歡樂']), side: THREE.DoubleSide, roughness: 0.9, emissive: 0xffffff, emissiveIntensity: 0.05 });
+  lanMat = new THREE.MeshStandardMaterial({ map: makeLanternTex(['平安', '健康', '財運', '闔家歡樂']), side: THREE.DoubleSide, roughness: 0.9, emissive: 0xffffff, emissiveIntensity: 0.05, transparent: true, opacity: 1, depthWrite: true });
   lanMat.emissiveMap = lanMat.map;
   var body = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 1.2, 4, 1, true), lanMat); body.rotation.y = Math.PI / 4; body.position.y = 0.6; lantern.add(body);
   var top = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.18, 4), lanMat); top.rotation.y = Math.PI / 4; top.position.y = 1.29; lantern.add(top);
   var hoop = new THREE.Mesh(new THREE.TorusGeometry(0.36 * Math.SQRT1_2 * 1.42, 0.012, 6, 4), new THREE.MeshStandardMaterial({ color: 0x8a6a3a })); hoop.rotation.set(Math.PI / 2, 0, Math.PI / 4); hoop.position.y = 0.01; lantern.add(hoop);
   var bundle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: 0xe0b040 })); bundle.position.y = 0.04; lantern.add(bundle);   // 底部的金紙
-  lanFire = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.fire, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })); lanFire.position.y = 0.14; lanFire.scale.setScalar(0.4); lantern.add(lanFire);
+  // 燈內的一把火：燒著的金紙＋跳動的火舌（外橘內黃白）
+  lanFlame = new THREE.Group(); lanFlame.position.y = 0.08; lantern.add(lanFlame);
+  var fo = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });   // 透過燈紙看得到火
+  var fi = new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+  [[0, 0, 0.1, 0.46, fo], [0.06, 0.03, 0.07, 0.32, fo], [-0.06, -0.03, 0.07, 0.3, fo], [0, 0, 0.05, 0.28, fi]].forEach(function (q, k) {
+    var c = new THREE.Mesh(new THREE.ConeGeometry(q[2], q[3], 12), q[4]); c.position.set(q[0], q[3] / 2, q[1]); c.userData.h = q[3]; c.userData.k = k; c.renderOrder = 20; lanFlame.add(c);
+  });
+  lanFlame.visible = false;
+  lanFire = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.fire, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0 })); lanFire.renderOrder = 21; lanFire.position.y = 0.2; lanFire.scale.setScalar(0.5); lantern.add(lanFire);
   lanLight = new THREE.PointLight(0xff9a3a, 0, 5); lanLight.position.y = 0.5; lantern.add(lanLight);
 })();
 lantern.position.set(SKY_X, 0.02, 0); lantern.scale.setScalar(1); scene.add(lantern);
 var LAN_S = 1.3;
 var SKY = { state: 'idle', heat: 0, vy: 0, t: 0, outcome: null };
 function updateSky(dt, t) {
+  if (skyStar && skyStar.visible) { skyStar.userData.t += dt; skyStar.material.opacity = 0.6 + Math.sin(t * 6) * 0.4; skyStar.material.rotation += dt * 0.5; }
   for (var i = 0; i < skyAmb.length; i++) { var a = skyAmb[i]; a.position.y += dt * 0.25; a.position.x += Math.sin(t * 0.3 + i) * dt * 0.1; if (a.position.y > 22) a.position.y = 3; a.material.opacity = 0.6 + Math.sin(t * 3 + i) * 0.25; }
   var S2 = SKY;
   if (S2.state === 'heat') {
@@ -1633,7 +1642,18 @@ function updateSky(dt, t) {
   var glow = S2.state === 'idle' ? 0 : Math.min(1, S2.heat);
   lanFire.material.opacity = S2.state === 'idle' || S2.state === 'done' && S2.outcome === 'fall' ? 0 : 0.6 + Math.random() * 0.3;
   lanFire.scale.setScalar(0.3 + glow * 0.25 + Math.random() * 0.05);
-  lanLight.intensity = glow * 1.6; lanMat.emissiveIntensity = 0.05 + glow * 0.55;
+  lanLight.intensity = glow * 2.2; lanMat.emissiveIntensity = 0.05 + glow * 0.75;
+  var burning = S2.state === 'heat' || (S2.state === 'fly' && S2.outcome !== 'weak') || (S2.state === 'fly' && S2.vy > 0);
+  lanFlame.visible = burning;
+  if (!(S2.state === 'fly' && S2.t > 10)) lanMat.opacity = burning ? 0.94 : 1;   // 燒的時候燈紙透出火光
+  if (burning) {
+    var fk = 0.55 + Math.min(1, S2.heat + (S2.state === 'fly' ? 0.6 : 0)) * 0.6;
+    lanFlame.children.forEach(function (c) { var f = fk * (0.85 + Math.random() * 0.3); c.scale.set(1 + Math.random() * 0.15, f, 1 + Math.random() * 0.15); c.position.y = c.userData.h * f / 2; c.rotation.y += 0.3; });
+    if (Math.random() < 0.3) emit(TEX.ember, lantern.localToWorld(new THREE.Vector3(rnd(0.05), 0.3, rnd(0.05))), new THREE.Vector3(rnd(0.2), 0.5, rnd(0.2)), 0.6, 0.04);
+  }
+  if (S2.state === 'idle' && !skyRot) {   // 未加熱前：放開後停在最近的一面
+    lantern.rotation.y += (lanRotTarget - lantern.rotation.y) * Math.min(1, dt * 6);
+  }
   if (S2.state === 'fly') {
     S2.t += dt;
     lantern.position.y += S2.vy * dt; lantern.position.x = SKY_X + Math.sin(S2.t * 0.6) * 0.5 * Math.min(1, S2.t / 3);
@@ -1641,8 +1661,12 @@ function updateSky(dt, t) {
     if (S2.outcome === 'weak') { S2.vy -= dt * 0.55; if (lantern.position.y <= 0.02 && S2.t > 1) { lantern.position.y = 0.02; S2.state = 'done'; S2.heat = 0; skyLanded(); } }
     else if (S2.outcome === 'burn') { if (S2.t > 2.6) { S2.vy -= dt * 2.5; if (Math.random() < 0.6) emit(TEX.fire, lantern.position.clone().add(new THREE.Vector3(rnd(0.4), 0.8, 0)), new THREE.Vector3(rnd(0.4), 0.6, 0), 0.7, 0.4); }
       if (lantern.position.y <= 0.02 && S2.t > 2.6) { lantern.position.y = 0.02; S2.state = 'done'; S2.heat = 0; skyLanded(); } }
-    else { S2.vy = Math.min(1.6, S2.vy + dt * 0.3); if (S2.t > 9 && S2.state === 'fly') { S2.state = 'done'; skyLanded(); } }
-    if (S2.outcome === 'good' || S2.t < 3) { CAM.skyUp.l.copy(lantern.position).add(new THREE.Vector3(0, 0.6, 0)); CAM.skyUp.p.set(SKY_X + 0.6, 1.5 + Math.min(lantern.position.y * 0.55, 8), 5.4 + Math.min(lantern.position.y * 0.15, 2)); }
+    else {   // 冉冉升空，越飛越小，最後消失在星空
+      S2.vy = Math.min(2.6, S2.vy + dt * 0.35);
+      if (S2.t > 10) { var fade = Math.max(0, 1 - (S2.t - 10) / 2.5); lanLight.intensity *= fade; lanMat.opacity = 0.94 * fade; lanFire.material.opacity *= fade; lanFlame.visible = fade > 0.2; }
+      if (S2.t > 12.5 && S2.state === 'fly') { S2.state = 'done'; lantern.visible = false; lanMat.opacity = 1; showSkyStar(lantern.position.clone().add(new THREE.Vector3(0, 0.6, 0))); skyLanded(); }
+    }
+    CAM.skyUp.l.copy(lantern.position).add(new THREE.Vector3(0, 0.6, 0));   // 鏡頭在地面往上仰拍
   }
 }
 var skyHolding = false;
@@ -1651,7 +1675,7 @@ function releaseLantern() {
   var h = SKY.heat;
   SKY.outcome = h < 0.7 ? 'weak' : h <= 1.0 ? 'good' : 'burn';
   SKY.state = 'fly'; SKY.t = 0; SKY.vy = SKY.outcome === 'weak' ? 0.8 + h : 0.7;
-  CAM.skyUp = { p: CAM.sky.p.clone(), l: CAM.sky.l.clone() }; camGo('skyUp');
+  CAM.skyUp = { p: new THREE.Vector3(SKY_X + 1.1, 0.35, 2.6), l: lantern.position.clone().add(new THREE.Vector3(0, 0.6, 0)) }; camGo('skyUp');
   burnSnd('whoosh'); haptic(25);
   if (SKY.outcome === 'good') { sfxFanfare(false); say('天燈冉冉升起，帶著你的願望飛向天際。', '天燈'); }
   else if (SKY.outcome === 'weak') say('熱氣不夠……天燈飄不高。', '天燈');
@@ -1670,7 +1694,16 @@ function skyLanded() {
   } else say('天燈落回地上。再加熱久一點，等指針進綠色區再放開。', '天燈');
   save(); skyPanel();
 }
+var skyStar = null;
+function showSkyStar(p) {
+  if (!skyStar) { skyStar = new THREE.Sprite(new THREE.SpriteMaterial({ map: CTEX.star, color: 0xfff2b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); scene.add(skyStar); }
+  skyStar.position.copy(p); skyStar.scale.setScalar(1.2); skyStar.visible = true; skyStar.userData.t = 0;
+}
+var skyRot = null, lanRotTarget = 0;
+var LAN_DIR = -1;
+function lanFaceRot(j) { var base = Math.round(lantern.rotation.y / (Math.PI * 2)) * Math.PI * 2; return base + LAN_DIR * j * Math.PI / 2; }
 function resetLantern() {
+  lanRotTarget = 0; if (skyStar) skyStar.visible = false; lanMat.opacity = 1;
   lantern.visible = true; lantern.position.set(SKY_X, 0.02, 0); lantern.rotation.set(0, 0, 0); lantern.scale.setScalar(LAN_S);
   SKY.state = 'idle'; SKY.heat = 0; SKY.outcome = null; camGo('sky');
 }
@@ -1890,6 +1923,7 @@ cv.addEventListener('pointerdown', function (e) {
   if (mode === 'hunt') { toss = { x0: e.clientX, y0: e.clientY, hunt: true }; setAim(e.clientX, e.clientY - 70); }
   if (mode === 'fish') netDown(e.clientX, e.clientY);
   if (mode === 'skyHeat' && SKY.state === 'heat') { skyHolding = true; haptic(10); }
+  if (mode === 'sky' && SKY.state === 'idle') skyRot = { x0: e.clientX, r0: lantern.rotation.y };
   if (mode === 'burning') { if (nearStack(e.clientX, e.clientY)) { stackDrag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false }; burnSnd('rustle'); } else bSwipeStart(e.clientX, e.clientY); }
 });
 cv.addEventListener('pointermove', function (e) {
@@ -1897,6 +1931,7 @@ cv.addEventListener('pointermove', function (e) {
   if (pinch && nPts >= 2) { setZoom(pinch.z * pinch.d / ptDist()); return; }
   if (!pointerDown || pinchLock) return;
   if (mode === 'fish') { netMove(e.clientX, e.clientY); return; }
+  if (skyRot) { lantern.rotation.y = skyRot.r0 + (e.clientX - skyRot.x0) * 0.012; return; }
   if (stackDrag) {   // 移動超過 12px 才算拖曳紙疊；否則視為點一下
     var mdx = e.clientX - stackDrag.x0, mdy = e.clientY - stackDrag.y0;
     if (!stackDrag.moved && mdx * mdx + mdy * mdy > 12 * 12) stackDrag.moved = true;
@@ -1930,6 +1965,7 @@ cv.addEventListener('pointermove', function (e) {
 function up(e) {
   if (mode === 'fish') netUp();
   if (skyHolding) { skyHolding = false; releaseLantern(); }
+  if (skyRot) { skyRot = null; lanRotTarget = Math.round(lantern.rotation.y / (Math.PI / 2)) * (Math.PI / 2); burnSnd('rustle'); }
   if (pts[e.pointerId]) { delete pts[e.pointerId]; nPts--; }
   if (nPts < 2) pinch = null;
   if (nPts <= 0) { nPts = 0; pinchLock = false; }
@@ -2676,6 +2712,15 @@ function startEnding() {
   }, lines.length * 4200 + 600);
 }
 
+/* 天燈：在輸入框改字時，天燈轉到那一面並即時更新 */
+var skyTexT = 0;
+$('panel').addEventListener('input', function (e) {
+  var id = e.target && e.target.id; if (!id || id.indexOf('sky') !== 0 || SKY.state !== 'idle') return;
+  var j = +id.slice(3); skyTexts[j] = e.target.value.slice(0, 7); lanRotTarget = lanFaceRot(j);
+  clearTimeout(skyTexT); skyTexT = setTimeout(function () { var old = lanMat.map; lanMat.map = makeLanternTex(skyTexts); lanMat.emissiveMap = lanMat.map; lanMat.needsUpdate = true; if (old) old.dispose(); }, 250);
+});
+$('panel').addEventListener('focusin', function (e) { var id = e.target && e.target.id; if (id && id.indexOf('sky') === 0 && SKY.state === 'idle') lanRotTarget = lanFaceRot(+id.slice(3)); });
+
 /* ---- 擲筊問精靈 ---- */
 var poeWish = '', poeTries = 0;
 function startPoeRound() {
@@ -2928,11 +2973,11 @@ function loop() {
     camBase.lerpVectors(camFrom.p, camTo.p, e);
     camLook.lerpVectors(camFrom.l, camTo.l, e);
   } else {
-    camBase.lerp(camTo.p, 0.08);
+    camBase.lerp(camTo.p, 0.08); camLook.lerp(camTo.l, 0.12);
   }
   zoomCur += (zoomTarget - zoomCur) * Math.min(1, dt * 10);
   updateFraming();
-  camera.position.copy(camBase).sub(camLook).multiplyScalar(zoomCur * autoFit).add(camLook);
+  camera.position.copy(camBase).sub(camLook).multiplyScalar(camTo === CAM.skyUp ? 1 : zoomCur * autoFit).add(camLook);   // 仰拍時不套用縮放
   camera.lookAt(camLook);
 
   rubHeat = Math.max(0, rubHeat - dt * 0.35);
@@ -3018,7 +3063,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { get SKY() { return SKY; }, get NET() { return NET; }, fishScreens: function () { return fishes.filter(function (f) { return f.state === 'swim'; }).map(function (f) { var v = f.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get NET() { return NET; }, fishScreens: function () { return fishes.filter(function (f) { return f.state === 'swim'; }).map(function (f) { var v = f.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
