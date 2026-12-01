@@ -1763,146 +1763,162 @@ function resetLantern() {
 }
 var skyTexts = ['平安', '健康', '財運', '闔家歡樂'];
 
-/* ================= 夜市撈金魚 ================= */
-var FISH_X = -26, FISH_Z = 22, WATER_Y = 0.74;
-var fishG = new THREE.Group(); scene.add(fishG);
+/* ================= 夜市打彈珠 ================= */
+var PIN_X = -26, PIN_Z = 22;
+var pinG = new THREE.Group(); scene.add(pinG);
 var bulbs = [];
-(function () {
+(function () {   // 攤位：地面、條紋遮雨棚、招牌、彩色燈泡
   var floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 9), new THREE.MeshStandardMaterial({ color: 0x3a3438, roughness: 1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(FISH_X, 0.03, FISH_Z); fishG.add(floor);
-  var wood = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 });
-  var frame = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.62, 1.8), wood); frame.position.set(FISH_X, 0.31, FISH_Z); fishG.add(frame);
-  var tankIn = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 1.5), new THREE.MeshBasicMaterial({ color: 0x1a63c4 })); tankIn.position.set(FISH_X, 0.6, FISH_Z); fishG.add(tankIn);
-  var wallM = new THREE.MeshStandardMaterial({ color: 0x5fb0ff, transparent: true, opacity: 0.55 });
-  [[0, 0.76, [2.7, 0.3, 0.06]], [0, -0.76, [2.7, 0.3, 0.06]], [1.32, 0, [0.06, 0.3, 1.58]], [-1.32, 0, [0.06, 0.3, 1.58]]].forEach(function (q) {
-    var wm = new THREE.Mesh(new THREE.BoxGeometry(q[2][0], q[2][1], q[2][2]), wallM); wm.position.set(FISH_X + q[0], 0.76, FISH_Z + q[1]); fishG.add(wm);
-  });
-  var water = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), new THREE.MeshBasicMaterial({ color: 0x2d7fd8, transparent: true, opacity: 0.38, depthWrite: false }));
-  water.rotation.x = -Math.PI / 2; water.position.set(FISH_X, WATER_Y, FISH_Z); fishG.add(water);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(PIN_X, 0.03, PIN_Z); pinG.add(floor);
   var stripe = canvasTex(256, 64, function (x, w, h) { for (var i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#f4f0e6' : '#d62828'; x.fillRect(i * 16, 0, 16, h); } });
-  var canopy = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 2.6), new THREE.MeshStandardMaterial({ map: stripe })); canopy.position.set(FISH_X, 3.9, FISH_Z - 0.8); fishG.add(canopy);
-  var valance = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.3), new THREE.MeshStandardMaterial({ map: stripe, side: THREE.DoubleSide })); valance.position.set(FISH_X, 2.52, FISH_Z - 1.6); fishG.add(valance);
+  var canopy = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 2.6), new THREE.MeshStandardMaterial({ map: stripe })); canopy.position.set(PIN_X, 3.9, PIN_Z - 0.8); pinG.add(canopy);
+  var valance = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.3), new THREE.MeshStandardMaterial({ map: stripe, side: THREE.DoubleSide })); valance.position.set(PIN_X, 2.9, PIN_Z - 1.75); pinG.add(valance);
   var pole = new THREE.MeshStandardMaterial({ color: 0x9a9aa2, metalness: 0.5 });
-  [[-1.7, -1.6], [1.7, -1.6]].forEach(function (q) { var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.9, 8), pole); pl.position.set(FISH_X + q[0], 1.95, FISH_Z + q[1]); fishG.add(pl); });
-  var sign = canvasTex(512, 128, function (x, w, h) { x.fillStyle = '#ffe14d'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d62828'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10); x.fillStyle = '#d62828'; x.font = '900 70px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('撈 金 魚', w / 2, h / 2 + 4); });
-  var sb = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.35 })); sb.position.set(FISH_X, 1.55, FISH_Z - 1.45); fishG.add(sb);
+  [[-1.7, -1.8], [1.7, -1.8]].forEach(function (q) { var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.9, 8), pole); pl.position.set(PIN_X + q[0], 1.95, PIN_Z + q[1]); pinG.add(pl); });
+  var sign = canvasTex(512, 128, function (x, w, h) { x.fillStyle = '#ffe14d'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d62828'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10); x.fillStyle = '#d62828'; x.font = '900 70px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('打 彈 珠', w / 2, h / 2 + 4); });
+  var sb = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.35 })); sb.position.set(PIN_X, 2.45, PIN_Z - 1.75); pinG.add(sb);
   var cols = [0xff4d4d, 0xffd34d, 0x4dff88, 0x4dc3ff, 0xff7ad9];
-  for (var i = 0; i < 18; i++) {   // 一串彩色燈泡
-    var t = i / 17, bx = FISH_X - 1.7 + t * 3.4, by = 2.46 - Math.sin(t * Math.PI) * 0.18;
-    var bm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: cols[i % 5] })); bm.position.set(bx, by, FISH_Z - 1.5); fishG.add(bm); bulbs.push(bm);
-  }
-  var lamp1 = new THREE.PointLight(0xfff0c0, 0.6, 7); lamp1.position.set(FISH_X, 2.3, FISH_Z); fishG.add(lamp1);
-  var bowl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xaee0ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
-  bowl.position.set(FISH_X + 1.75, 0.92, FISH_Z + 0.5); fishG.add(bowl);
-  var bowlStand = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.66, 12), wood); bowlStand.position.set(FISH_X + 1.75, 0.33, FISH_Z + 0.5); fishG.add(bowlStand);
+  for (var i = 0; i < 18; i++) { var t = i / 17, bm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: cols[i % 5] })); bm.position.set(PIN_X - 1.7 + t * 3.4, 2.78 - Math.sin(t * Math.PI) * 0.18, PIN_Z - 1.7); pinG.add(bm); bulbs.push(bm); }
+  var lamp1 = new THREE.PointLight(0xfff0c0, 0.7, 7); lamp1.position.set(PIN_X, 2.6, PIN_Z + 0.4); pinG.add(lamp1);
+  var wood = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 });
+  var stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 1.3), wood); stand.position.set(PIN_X, 0.35, PIN_Z); pinG.add(stand);
 })();
-var BOWL = new THREE.Vector3(FISH_X + 1.75, 0.8, FISH_Z + 0.5);
-function makeFish() {
-  var g = new THREE.Group(), r = Math.random();
-  var col = r < 0.55 ? 0xff6a1a : r < 0.8 ? 0xff3030 : r < 0.92 ? 0xffffff : 0x222222;
-  var m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, emissive: col, emissiveIntensity: 0.15 });
-  var body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m); body.scale.set(0.075, 0.035, 0.032); g.add(body); g.scale.setScalar(1.25);
-  if (r >= 0.8 && r < 0.92) { var spot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshStandardMaterial({ color: 0xff3a1a })); spot.scale.set(0.04, 0.03, 0.033); spot.position.x = 0.02; g.add(spot); }
-  var ts = new THREE.Shape(); ts.moveTo(0, 0); ts.lineTo(-0.07, 0.035); ts.lineTo(-0.055, 0); ts.lineTo(-0.07, -0.035); ts.lineTo(0, 0);
-  var tail = new THREE.Mesh(new THREE.ShapeGeometry(ts), new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-  var tg = new THREE.Group(); tg.position.x = -0.065; tg.add(tail); g.add(tg); g.userData.tail = tg;
-  return g;
-}
-var fishes = [], caughtFish = [];
-function spawnFish() {
-  var f = { m: makeFish(), tgt: new THREE.Vector3(), sp: 0.22 + Math.random() * 0.2, ph: Math.random() * 6, state: 'swim' };
-  f.m.position.set(FISH_X + rnd(2.2), WATER_Y - 0.05, FISH_Z + rnd(1.2)); newTarget(f); scene.add(f.m); fishes.push(f);
-}
-function newTarget(f) { f.tgt.set(FISH_X + rnd(2.3), WATER_Y - 0.04 - Math.random() * 0.06, FISH_Z + rnd(1.25)); }
-var NET = { m: null, paper: null, down: false, dur: 100, broken: false, pos: new THREE.Vector3(FISH_X, 1.1, FISH_Z + 0.4), target: new THREE.Vector3(FISH_X, 1.1, FISH_Z + 0.4), last: null };
+/* 彈珠台本體（台面座標：x -0.6~0.6、y -1~1，往上為 +y） */
+var BW = 0.6, BH = 1.0, BR = 0.025, LANE_X = 0.5, ARC_C = 0.4, ARC_R = 0.6;
+var HOLES = [{ x: 0, y: 0.42, p: 100 }, { x: -0.3, y: 0.12, p: 50 }, { x: 0.26, y: 0.1, p: 50 }, { x: -0.44, y: -0.28, p: 20 }, { x: -0.05, y: -0.22, p: 30 }, { x: 0.32, y: -0.34, p: 20 }, { x: -0.25, y: -0.62, p: 10 }, { x: 0.18, y: -0.64, p: 10 }];
+var PINS = [];
 (function () {
-  var g = new THREE.Group();
-  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xff4d6d, roughness: 0.4 })); ring.rotation.x = Math.PI / 2; g.add(ring);
-  var handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), new THREE.MeshStandardMaterial({ color: 0xff4d6d })); handle.rotation.z = Math.PI / 2; handle.position.x = 0.32; g.add(handle);
-  var paperTex = canvasTex(128, 128, function (x, w, h) { x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.arc(64, 64, 62, 0, 7); x.fill(); for (var i = 0; i < 200; i++) { x.fillStyle = 'rgba(220,220,220,.5)'; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } });
-  NET.paper = new THREE.Mesh(new THREE.CircleGeometry(0.148, 32), new THREE.MeshBasicMaterial({ map: paperTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-  NET.paper.rotation.x = -Math.PI / 2; g.add(NET.paper);
-  NET.m = g; g.position.copy(NET.pos); scene.add(g);
+  for (var r = 0; r < 11; r++) {
+    var y = 0.34 - r * 0.11;
+    for (var c = 0; c < 10; c++) {
+      var x = -0.53 + c * 0.11 + (r % 2 ? 0.055 : 0);
+      if (x > LANE_X - 0.05 || x < -BW + 0.04) continue;
+      var ok = true; for (var h = 0; h < HOLES.length; h++) if (Math.hypot(x - HOLES[h].x, y - HOLES[h].y) < 0.08) ok = false;
+      if (ok) PINS.push({ x: x, y: y });
+    }
+  }
+  HOLES.forEach(function (h) { PINS.push({ x: h.x - 0.05, y: h.y + 0.035 }); PINS.push({ x: h.x + 0.05, y: h.y + 0.035 }); });   // 洞口兩側的引導釘
 })();
-var fishPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y), fishHit = new THREE.Vector3();
-function netAt(x, y) {
-  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
-  if (!ray.ray.intersectPlane(fishPlane, fishHit)) return null;
-  fishHit.x = clamp(fishHit.x, FISH_X - 1.15, FISH_X + 1.15); fishHit.z = clamp(fishHit.z, FISH_Z - 0.62, FISH_Z + 0.62);
-  return fishHit.clone();
+var board = new THREE.Group();
+board.position.set(PIN_X, 0.95, PIN_Z); board.rotation.x = -Math.PI / 2 + 0.5;   // 斜放
+pinG.add(board);
+var boardTex = canvasTex(512, 854, function (x, w, h) {
+  var U = function (bx) { return (bx + BW) / (2 * BW) * w; }, V = function (by) { return (BH - by) / (2 * BH) * h; };
+  var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1d4fa8'); g.addColorStop(1, '#0e2a66'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  for (var i = 0; i < 60; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.1 + Math.random() * 0.4) + ')'; x.beginPath(); x.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 0, 7); x.fill(); }
+  x.fillStyle = '#ffe14d'; x.font = '900 46px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('彈 珠 台', U(-0.05), V(0.78));
+  x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(U(LANE_X), V(ARC_C), U(BW) - U(LANE_X), V(-BH) - V(ARC_C));   // 發射軌道
+  HOLES.forEach(function (o) {
+    x.fillStyle = o.p >= 100 ? '#ff3b30' : o.p >= 50 ? '#ff9f1c' : o.p >= 30 ? '#2ec4b6' : '#9b5de5';
+    x.beginPath(); x.arc(U(o.x), V(o.y), 30, 0, 7); x.fill();
+    x.fillStyle = '#111'; x.beginPath(); x.arc(U(o.x), V(o.y), 13, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.font = '900 20px sans-serif'; x.fillText(String(o.p), U(o.x), V(o.y) + 38);
+  });
+  x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, V(-0.9), U(LANE_X), h - V(-0.9));
+  x.fillStyle = '#ffffffaa'; x.font = '700 22px sans-serif'; x.fillText('OUT', U(-0.05), V(-0.95));
+});
+(function () {
+  var face = new THREE.Mesh(new THREE.PlaneGeometry(2 * BW, 2 * BH), new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.5, emissive: 0xffffff, emissiveMap: boardTex, emissiveIntensity: 0.25 }));
+  board.add(face);
+  var frameM = new THREE.MeshStandardMaterial({ color: 0xc9961f, metalness: 0.5, roughness: 0.35 });
+  [[-BW - 0.02, 0, 0.04, 2 * BH + 0.08], [BW + 0.02, 0, 0.04, 2 * BH + 0.08], [0, -BH - 0.02, 2 * BW + 0.08, 0.04]].forEach(function (q) { var fm = new THREE.Mesh(new THREE.BoxGeometry(q[2], q[3], 0.08), frameM); fm.position.set(q[0], q[1], 0.04); board.add(fm); });
+  var arc = new THREE.Mesh(new THREE.TorusGeometry(ARC_R + 0.01, 0.02, 8, 48, Math.PI), frameM); arc.position.set(0, ARC_C, 0.03); board.add(arc);
+  var sep = new THREE.Mesh(new THREE.BoxGeometry(0.012, ARC_C + BH, 0.06), frameM); sep.position.set(LANE_X, (ARC_C - BH) / 2, 0.03); board.add(sep);
+  var pinGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8); pinGeo.rotateX(Math.PI / 2);
+  var pins = new THREE.InstancedMesh(pinGeo, new THREE.MeshStandardMaterial({ color: 0xe8e8f0, metalness: 0.8, roughness: 0.2 }), PINS.length), dm = new THREE.Object3D();
+  PINS.forEach(function (pn, i) { dm.position.set(pn.x, pn.y, 0.025); dm.updateMatrix(); pins.setMatrixAt(i, dm.matrix); });
+  board.add(pins);
+  var glass = new THREE.Mesh(new THREE.PlaneGeometry(2 * BW, 2 * BH), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.06, metalness: 0.9, roughness: 0.05 })); glass.position.z = 0.07; board.add(glass);
+})();
+var plunger = new THREE.Group();
+(function () {
+  var spring = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8, 6, true), new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8, wireframe: true }));
+  spring.position.y = -0.08; plunger.add(spring); plunger.userData.spring = spring;
+  var knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), new THREE.MeshStandardMaterial({ color: 0xff3b30, roughness: 0.4 })); knob.position.y = -0.18; plunger.add(knob);
+  plunger.position.set((LANE_X + BW) / 2, -BH + 0.02, 0.03); board.add(plunger);
+})();
+var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BR, 20, 14), new THREE.MeshStandardMaterial({ color: 0xf2f2f8, metalness: 0.95, roughness: 0.12 }));
+ballMesh.visible = false; board.add(ballMesh);
+var PB = { ball: null, power: 0, charging: false, left: 10, score: 0, over: false, tick: 0 };
+function pinReset() { PB.ball = null; PB.left = 10; PB.score = 0; PB.over = false; PB.power = 0; ballMesh.visible = false; }
+function ballToPlunger() { PB.ball = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 0, inLane: true, launched: false, sink: 0 }; ballMesh.visible = true; ballMesh.scale.setScalar(1); }
+function pinCharge(on) {
+  if (PB.over || PB.left <= 0) return;
+  if (!PB.ball) ballToPlunger();
+  if (PB.ball.launched) return;
+  if (on) { PB.charging = true; PB.power = 0; burnSnd('rustle'); }
+  else if (PB.charging) {
+    PB.charging = false;
+    var pw = PB.power; PB.ball.vy = 1.6 + pw * 2.6; PB.ball.launched = true; PB.power = 0; sfxBoing(pw); haptic(20);
+  }
 }
-function netDown(x, y) {
-  if (NET.broken) { toast('紙網破了，先換一支新的'); return; }
-  var p = netAt(x, y); if (!p) return;
-  NET.down = true; NET.target.set(p.x, WATER_Y - 0.06, p.z); NET.last = p; addRipple(p.x, WATER_Y + 0.005, p.z, 0.6); sfxSplash(0.15);
-}
-function netMove(x, y) {
-  if (!NET.down) return;
-  var p = netAt(x, y); if (!p) return;
-  var d = NET.last ? p.distanceTo(NET.last) : 0; NET.last = p;
-  NET.dur -= d * 55;   // 在水裡動得越快，紙越容易破
-  NET.target.set(p.x, WATER_Y - 0.06, p.z);
-  if (d > 0.04 && Math.random() < 0.3) addRipple(p.x, WATER_Y + 0.005, p.z, 0.4);
-  if (NET.dur <= 0) tearNet();
-}
-function netUp() {
-  if (!NET.down) return;
-  NET.down = false;
-  var got = 0;
-  for (var i = fishes.length - 1; i >= 0 && got < 2; i--) {
-    var f = fishes[i]; if (f.state !== 'swim') continue;
-    var dx = f.m.position.x - NET.pos.x, dz = f.m.position.z - NET.pos.z;
-    if (dx * dx + dz * dz < 0.13 * 0.13 && NET.pos.y < WATER_Y) {
-      if (NET.dur - 18 <= 0) { tearNet(); break; }
-      NET.dur -= 18; got++; f.state = 'caught'; f.t = 0; f.from = f.m.position.clone();
+function sfxBoing(pw) { try { var ac = burnAC(); if (!ac || !S.voice) return; var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(180 + pw * 120, t); o.frequency.exponentialRampToValueAtTime(520 + pw * 300, t + 0.12); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.22); } catch (e) {} }
+function sfxPin() { if (performance.now() - PB.tick < 45) return; PB.tick = performance.now(); try { var ac = burnAC(); if (!ac || !S.voice) return; var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 1800 + Math.random() * 1200; g.gain.setValueAtTime(0.04, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.05); } catch (e) {} }
+function pinStep(b, h) {
+  b.vy -= 2.6 * h;   // 台面斜度造成的重力
+  b.vx *= (1 - 0.12 * h); b.vy *= (1 - 0.12 * h);
+  var px = b.x; b.x += b.vx * h; b.y += b.vy * h;
+  if (b.x < -BW + BR) { b.x = -BW + BR; b.vx = Math.abs(b.vx) * 0.5; }
+  if (b.x > BW - BR) { b.x = BW - BR; b.vx = -Math.abs(b.vx) * 0.5; }
+  if (b.y < ARC_C) {   // 發射軌道隔板
+    if (px >= LANE_X && b.x < LANE_X + BR) { b.x = LANE_X + BR; b.vx = Math.abs(b.vx) * 0.4; }
+    else if (px < LANE_X && b.x > LANE_X - BR) { b.x = LANE_X - BR; b.vx = -Math.abs(b.vx) * 0.4; }
+  } else {   // 圓弧頂
+    var dx = b.x, dy = b.y - ARC_C, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > ARC_R - BR) { var nx = dx / d, ny = dy / d; b.x = nx * (ARC_R - BR); b.y = ARC_C + ny * (ARC_R - BR); var vn = b.vx * nx + b.vy * ny; if (vn > 0) { b.vx -= 1.6 * vn * nx; b.vy -= 1.6 * vn * ny; } }
+  }
+  for (var i = 0; i < PINS.length; i++) {
+    var pn = PINS[i], ex = b.x - pn.x, ey = b.y - pn.y, dd = ex * ex + ey * ey, rr = BR + 0.008;
+    if (dd < rr * rr) {
+      var dl = Math.sqrt(dd) || 0.0001, ux = ex / dl, uy = ey / dl; b.x = pn.x + ux * rr; b.y = pn.y + uy * rr;
+      var v2 = b.vx * ux + b.vy * uy; if (v2 < 0) { b.vx -= 1.55 * v2 * ux; b.vy -= 1.55 * v2 * uy; b.vx += rnd(0.08); sfxPin(); }
     }
   }
-  NET.target.y = 1.1;
-  sfxSplash(0.25); addRipple(NET.pos.x, WATER_Y + 0.005, NET.pos.z, 0.8);
-  if (got) haptic(25);
-  fishPanel();
+  b.inLane = b.x > LANE_X && b.y < ARC_C;
+  if (!b.inLane) for (var q = 0; q < HOLES.length; q++) {   // 洞口微微內凹：靠近時被吸過去
+    var hx = HOLES[q].x - b.x, hy = HOLES[q].y - b.y, hd = Math.sqrt(hx * hx + hy * hy);
+    if (hd < 0.085) { b.vx += hx / hd * 3.2 * h; b.vy += hy / hd * 3.2 * h; }
+  }
 }
-function tearNet() {
-  NET.broken = true; NET.down = false; NET.dur = 0; NET.paper.visible = false; NET.target.y = 1.1;
-  haptic([30, 30, 30]); floatText('紙網破了！'); burnSnd('rustle'); fishPanel();
-}
-function newNet() { NET.broken = false; NET.dur = 100; NET.paper.visible = true; NET.paper.material.opacity = 1; fishPanel(); }
-function addRipple(x, y, z, sz) {
-  var m = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.08, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.scale.setScalar(sz || 1); scene.add(m); ripples.push({ m: m, t: 0 });
-}
-function sfxSplash(v) {
-  try { var ac = burnAC(); if (!ac || !S.voice) return; var t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noiseBuf; var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1200; var g = ac.createGain(); g.gain.setValueAtTime(v || 0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t, Math.random()); src.stop(t + 0.32); } catch (e) {}
-}
-function updateFish(dt, t) {
-  if (!fishes.length) for (var n = 0; n < 9; n++) spawnFish();
-  NET.pos.lerp(NET.target, Math.min(1, dt * 12)); NET.m.position.copy(NET.pos);
-  if (NET.down) { NET.dur -= dt * 2.5; if (NET.dur <= 0) tearNet(); }
-  NET.paper.material.opacity = 0.35 + 0.65 * Math.max(0, NET.dur) / 100;
-  var bar = $('netBar'); if (bar) { bar.style.width = Math.max(0, NET.dur) + '%'; bar.style.background = NET.dur > 50 ? '#7dffb0' : NET.dur > 25 ? '#ffd34d' : '#ff5a3a'; }
-  for (var i = fishes.length - 1; i >= 0; i--) {
-    var f = fishes[i], m = f.m;
-    if (f.state === 'swim') {
-      var d = f.tgt.clone().sub(m.position);
-      if (d.length() < 0.06 || Math.random() < dt * 0.2) newTarget(f);
-      var near = NET.down && Math.hypot(NET.pos.x - m.position.x, NET.pos.z - m.position.z) < 0.35;
-      var sp = f.sp * (near && NET.last ? 1.8 : 1);
-      d.normalize(); m.position.addScaledVector(d, sp * dt);
-      var ang = Math.atan2(-d.z, d.x); m.rotation.y += ((ang - m.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 6);
-      m.userData.tail.rotation.y = Math.sin(t * 12 + f.ph) * 0.5;
-    } else if (f.state === 'caught') {   // 撈起的魚飛進碗裡
-      f.t += dt / 0.8; var k = Math.min(1, f.t);
-      m.position.lerpVectors(f.from, BOWL, k); m.position.y += Math.sin(k * Math.PI) * 0.45; m.rotation.z += dt * 10; m.userData.tail.rotation.y = Math.sin(t * 30) * 0.8;
-      if (k >= 1) { fishes.splice(i, 1); f.state = 'bowl'; caughtFish.push(f); m.rotation.z = 0; m.position.set(BOWL.x + rnd(0.2), BOWL.y + 0.05, BOWL.z + rnd(0.2)); if (caughtFish.length > 8) scene.remove(caughtFish.shift().m); fishCaught(); setTimeout(spawnFish, 1200); }
+function updatePinball(dt, t) {
+  for (var i = 0; i < bulbs.length; i++) bulbs[i].visible = Math.sin(t * 3 + i * 0.9) > -0.6;
+  if (PB.charging) PB.power = Math.min(1, PB.power + dt * 0.8);
+  plunger.userData.spring.scale.y = 1 - PB.power * 0.6; plunger.children[1].position.y = -0.18 + 0.16 * 0 - PB.power * 0.08;
+  plunger.position.y = -BH + 0.02 - PB.power * 0.0;
+  var pb = $('powBar'); if (pb) pb.style.width = Math.round(PB.power * 100) + '%';
+  var b = PB.ball; if (!b) return;
+  if (b.sink > 0) {   // 掉進洞裡
+    b.sink += dt; ballMesh.scale.setScalar(Math.max(0.01, 1 - b.sink * 2)); ballMesh.position.set(b.hx, b.hy, BR * (1 - b.sink * 2));
+    if (b.sink > 0.5) { PB.ball = null; ballMesh.visible = false; nextBall(); }
+    return;
+  }
+  if (!b.launched) { ballMesh.position.set(b.x, b.y - PB.power * 0.08, BR); return; }
+  var n = 8, h = Math.min(dt, 0.033) / n;
+  for (var k = 0; k < n; k++) {
+    pinStep(b, h);
+    if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) {
+      var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) {
+        b.sink = 0.001; b.hx = o.x; b.hy = o.y; PB.score += o.p; addPinPts(o.p);
+        floatText('+' + o.p); celTink(); haptic(o.p >= 50 ? [20, 30, 20] : 15); if (o.p >= 100) sfxFanfare(false);
+        return;
+      }
+    }
+    if (b.y < -BH + 0.05) {
+      if (b.x > LANE_X) { b.x = (LANE_X + BW) / 2; b.y = -BH + 0.06; b.vx = b.vy = 0; b.launched = false; toast('力道不夠，珠子滑回來了'); return; }
+      sfxClack(); PB.ball = null; ballMesh.visible = false; nextBall(); return;   // 掉到底：沒進洞
     }
   }
-  for (i = 0; i < caughtFish.length; i++) { var c = caughtFish[i].m; c.rotation.y += dt * (0.6 + i * 0.1); c.userData.tail.rotation.y = Math.sin(t * 10 + i) * 0.4; }
-  for (i = 0; i < bulbs.length; i++) bulbs[i].visible = Math.sin(t * 3 + i * 0.9) > -0.6;
+  ballMesh.position.set(b.x, b.y, BR);
 }
-function fishCaught() {
-  S.fishN += 1; S.fishTotal += 1; floatText('撈到 +1'); celTink();
-  if (S.fishN >= 3) { S.fishN -= 3; S.wcoins += 1; updateCoinRow(); setTimeout(function () { floatText('換得許願幣 1 枚'); sfxFanfare(false); }, 500); }
-  save(); fishPanel();
+function nextBall() {
+  PB.left -= 1;
+  if (PB.left <= 0) { PB.over = true; say('這局得了 ' + PB.score + ' 分！', '打彈珠'); S.codex.unshift({ d: today(), w: '打彈珠', o: 'temple', t: '一局 10 顆珠，得 ' + PB.score + ' 分。' }); save(); }
+  pinPanel();
+}
+function addPinPts(p) {
+  S.pinPts = (S.pinPts || 0) + p;
+  while (S.pinPts >= 100) { S.pinPts -= 100; S.wcoins += 1; updateCoinRow(); (function () { setTimeout(function () { floatText('換得許願幣 1 枚'); sfxFanfare(false); }, 500); })(); }
+  save();
 }
 
 /* ================= 鏡頭 ================= */
@@ -1915,7 +1931,7 @@ var CAM = {
   poe: { p: new THREE.Vector3(0.2, 1.9, 4.4), l: new THREE.Vector3(0.1, 0.25, 1.3) },
   sky: { p: new THREE.Vector3(SKY_X + 0.5, 1.6, 5.6), l: new THREE.Vector3(SKY_X, 1.3, 0) },
   skyUp: { p: new THREE.Vector3(SKY_X + 0.6, 1.5, 5.4), l: new THREE.Vector3(SKY_X, 1.6, 0) },
-  fish: { p: new THREE.Vector3(FISH_X, 3.9, FISH_Z + 3.3), l: new THREE.Vector3(FISH_X, 0.8, FISH_Z - 0.3) },
+  pin: { p: new THREE.Vector3(PIN_X, 3.2, PIN_Z + 2.4), l: new THREE.Vector3(PIN_X, 0.75, PIN_Z - 0.05) },
   celebrate: { p: new THREE.Vector3(0.3, 3.3, 8.2), l: new THREE.Vector3(0.1, 1.5, 0) },
   furnaceClose: { p: new THREE.Vector3(TEMPLE_X + 0.3, 1.3, 2.35), l: new THREE.Vector3(TEMPLE_X, 0.98, -0.1) },
   water:   { p: new THREE.Vector3(WATER_X + 1.2, 2.6, 7.6), l: new THREE.Vector3(WATER_X, 1.9, -0.4) }
@@ -1975,7 +1991,7 @@ cv.addEventListener('pointerdown', function (e) {
   if (mode === 'water') { waterDrag = true; waterAng = null; }
   if (mode === 'pond') { toss = { x0: e.clientX, y0: e.clientY }; }
   if (mode === 'hunt') { toss = { x0: e.clientX, y0: e.clientY, hunt: true }; setAim(e.clientX, e.clientY - 70); }
-  if (mode === 'fish') netDown(e.clientX, e.clientY);
+  if (mode === 'pin') pinCharge(true);
   if (mode === 'skyHeat' && SKY.state === 'heat') { skyHolding = true; haptic(10); }
   if (mode === 'sky' && SKY.state === 'idle') skyRot = { x0: e.clientX, r0: lantern.rotation.y };
   if (mode === 'burning') { if (nearStack(e.clientX, e.clientY)) { stackDrag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false }; burnSnd('rustle'); } else bSwipeStart(e.clientX, e.clientY); }
@@ -1984,7 +2000,6 @@ cv.addEventListener('pointermove', function (e) {
   if (pts[e.pointerId]) { pts[e.pointerId].x = e.clientX; pts[e.pointerId].y = e.clientY; }
   if (pinch && nPts >= 2) { setZoom(pinch.z * pinch.d / ptDist()); return; }
   if (!pointerDown || pinchLock) return;
-  if (mode === 'fish') { netMove(e.clientX, e.clientY); return; }
   if (skyRot) { lantern.rotation.y = skyRot.r0 + (e.clientX - skyRot.x0) * 0.012; return; }
   if (stackDrag) {   // 移動超過 12px 才算拖曳紙疊；否則視為點一下
     var mdx = e.clientX - stackDrag.x0, mdy = e.clientY - stackDrag.y0;
@@ -2017,7 +2032,7 @@ cv.addEventListener('pointermove', function (e) {
   }
 });
 function up(e) {
-  if (mode === 'fish') netUp();
+  if (mode === 'pin') pinCharge(false);
   if (skyHolding) { skyHolding = false; releaseLantern(); }
   if (skyRot) { skyRot = null; lanRotTarget = Math.round(lantern.rotation.y / (Math.PI / 2)) * (Math.PI / 2); burnSnd('rustle'); }
   if (pts[e.pointerId]) { delete pts[e.pointerId]; nPts--; }
@@ -2264,7 +2279,7 @@ function placeZoom() {
 }
 setInterval(placeZoom, 600);
 function tabsHtml() {
-  var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['pond', '許願池'], ['hunt', '抓鬣蜥'], ['fish', '撈金魚'], ['sky', '天燈'], ['deeds', '善行'], ['codex', '圖鑑']];
+  var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['pond', '許願池'], ['hunt', '抓鬣蜥'], ['pin', '打彈珠'], ['sky', '天燈'], ['deeds', '善行'], ['codex', '圖鑑']];
   var h = '<div class="tabs">';
   for (var i = 0; i < t.length; i++) h += '<button class="tab' + (tab === t[i][0] ? ' on' : '') + '" data-tab="' + t[i][0] + '">' + t[i][1] + '</button>';
   return h + '</div>';
@@ -2290,7 +2305,7 @@ function switchTab(t) {
   else if (t === 'temple') showTemple();
   else if (t === 'pond') showPond();
   else if (t === 'hunt') showHunt();
-  else if (t === 'fish') showFish();
+  else if (t === 'pin') showPin();
   else if (t === 'sky') showSky();
   else if (t === 'deeds') { mode = 'deeds'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showDeeds(); }
   else if (t === 'codex') { mode = 'codex'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showCodex(); }
@@ -2839,14 +2854,16 @@ function skyPanel() {
 }
 function payPaper() { var order = ['fu', 'ge', 'shou', 'tian']; for (var i = 0; i < order.length; i++) if (S.papers[order[i]] > 0) { S.papers[order[i]] -= 1; save(); updateHud(); return PAPER[order[i]].name; } return null; }
 
-/* ---- 撈金魚 ---- */
-function showFish() { mode = 'fish'; tab = 'fish'; camGo('fish'); hush(); fishPanel(); }
-function fishPanel() {
-  if (mode !== 'fish') return;
-  render(tabsHtml() + '<div class="hint">手指<b>按下</b>把紙網伸進水裡，移到金魚底下再<b>放開</b>撈起來。動作太快紙會破！</div>' +
-    '<div style="height:10px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;max-width:420px;margin:0 auto 6px"><i id="netBar" style="display:block;height:100%;width:' + Math.max(0, NET.dur) + '%;background:#7dffb0"></i></div>' +
-    '<div class="stat" style="text-align:center">紙網耐力・這輪 ' + S.fishN + ' / 3 條・許願幣 ' + S.wcoins + ' 枚・累計 ' + S.fishTotal + ' 條</div>' +
-    (NET.broken ? '<div class="row"><button class="btn" data-act="newNet">換一支新紙網</button></div>' : ''));
+/* ---- 打彈珠 ---- */
+function showPin() { mode = 'pin'; tab = 'pin'; camGo('pin'); hush(); if (PB.over) pinReset(); pinPanel(); }
+function pinPanel() {
+  if (mode !== 'pin') return;
+  var h = tabsHtml();
+  if (PB.over) h += '<div class="quote" style="text-align:center"><div class="price">這局 ' + PB.score + ' 分</div><div>累積到 100 分換 1 枚許願幣</div></div><div class="row"><button class="btn" data-act="pinAgain">再玩一局</button></div>';
+  else h += '<div class="hint"><b>按住畫面</b>拉彈簧，放開發射鋼珠；掉進洞就得分</div>' +
+    '<div style="height:12px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;max-width:420px;margin:0 auto 6px"><i id="powBar" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#7dffb0,#ffd34d,#ff5a3a)"></i></div>';
+  h += '<div class="stat" style="text-align:center">剩 ' + Math.max(0, PB.left) + ' 顆珠・這局 ' + PB.score + ' 分・累積 ' + (S.pinPts || 0) + ' / 100・許願幣 ' + S.wcoins + ' 枚</div>';
+  render(h);
 }
 
 /* ---- 許願池 ---- */
@@ -2947,7 +2964,7 @@ var ACT = {
   tBack: function () { showTemple(); },
   tWish: function () { switchTab('wish'); },
   poeGo: function () { hidePoe(); camGo('genie'); priceWish(poeWish, true); },
-  newNet: function () { newNet(); },
+  pinAgain: function () { pinReset(); pinPanel(); },
   skyWrite: function () {
     for (var i = 0; i < 4; i++) { var el = $('sky' + i); skyTexts[i] = el ? el.value.replace(/^\s+|\s+$/g, '').slice(0, 7) : ''; }
     if (!skyTexts.join('')) { toast('至少寫一面'); return; }
@@ -3073,7 +3090,7 @@ function loop() {
   waterGroup.userData.water.material.color.setHSL(0.58, 0.5, 0.2 + Math.sin(elapsed * 0.8) * 0.02);
 
   updatePond(dt, elapsed); updatePoe(dt);
-  if (camTo === CAM.fish) updateFish(dt, elapsed); else if (ripples.length === 0 && !fishes.length) {}
+  if (camTo === CAM.pin) updatePinball(dt, elapsed);
   updateSky(dt, elapsed); updateBurnUp(dt);
   updateParticles(dt); updateFlyers(dt); updateBurners(dt); updateSouls(dt);
   fireAmbient((camTo === CAM.furnace || camTo === CAM.furnaceClose) && (mode === 'burning' || mode === 'temple' || mode === 'offer' || mode === 'result'), dt);
@@ -3118,7 +3135,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get NET() { return NET; }, fishScreens: function () { return fishes.filter(function (f) { return f.state === 'swim'; }).map(function (f) { var v = f.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { simPin: function (n) { var tot = 0, hits = 0; for (var i = 0; i < n; i++) { var b = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 1.6 + (0.5 + Math.random() * 0.5) * 2.6, inLane: true }; for (var k = 0; k < 4000; k++) { pinStep(b, 0.004); var got = false; if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) { var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) { tot += o.p; hits++; got = true; break; } } if (got || b.y < -BH + 0.05) break; } } return [hits / n, tot / n]; }, setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get PB() { return PB; }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
