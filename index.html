@@ -144,7 +144,7 @@ function freshSave() {
     merit: 0, mood: 5, day: '', wishesToday: 0, waterToday: 0,
     deeds: [], codex: [], giftDay: '', voice: true,
     memories: [], pending: [], memDay: '', endings: 0,
-    wcoins: 3, igu: 0, iguTotal: 0, pondWins: 0, coinGift3: 1
+    wcoins: 3, igu: 0, iguTotal: 0, pondWins: 0, coinGift3: 1, pondMiss: 0
   };
 }
 var S;
@@ -1364,7 +1364,7 @@ function tossPreview(x, y) {
     tossMarker.rotation.x = -Math.PI / 2; tossMarker.renderOrder = 10; scene.add(tossMarker);
   }
   var L = tossAim(x, y), mo = pondMouth();
-  tossMarker.visible = !!L && toss && toss.y0 - y > 12;
+  tossMarker.visible = !!L && toss && toss.y0 - y > 12 && S.pondMiss >= 5;   // 連續 5 次沒投進才顯示瞄準提示
   if (!L) return;
   tossMarker.position.copy(L);
   var on = Math.hypot(L.x - mo.x, L.z - mo.z) < 0.3;   // 對準燈口時變綠色
@@ -1378,7 +1378,7 @@ function tossCoin(x, y) {
   var fromPos = coinRow.length ? coinRow[coinRow.length - 1].position.clone() : TOSS_FROM.clone();
   S.wcoins -= 1; save(); updateCoinRow();
   var mouth = pondMouth();
-  var L = A.clone().add(new THREE.Vector3(rnd(0.16), 0, rnd(0.16)));   // 一點點隨機偏移
+  var sc = S.pondMiss >= 5 ? 0.16 : 0.36, L = A.clone().add(new THREE.Vector3(rnd(sc), 0, rnd(sc)));   // 隨機偏移（有提示時較小）
   var hitLamp = Math.hypot(L.x - mouth.x, L.z - mouth.z) < 0.3;
   var to = hitLamp ? mouth.clone() : new THREE.Vector3(L.x, 0.36, L.z);
   var m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.014, 20), new THREE.MeshStandardMaterial({ color: 0xffd34d, metalness: 0.7, roughness: 0.25, emissive: 0x6a4a00, emissiveIntensity: 0.4 }));
@@ -1438,7 +1438,7 @@ function waterTrickle(on) {   // 細細的流水聲
   }
 }
 function pondSuccess(wish) {
-  pondCel = 4.5; S.pondWins += 1;
+  pondCel = 4.5; S.pondWins += 1; S.pondMiss = 0;
   S.codex.unshift({ d: today(), w: wish || '許願池', o: 'pond', t: '錢幣落進神燈，願望可達成。' }); save();
   sfxFanfare(false); haptic(40);
   try { var ac = burnAC(); if (ac) { var t = ac.currentTime; [1568, 2093].forEach(function (fq, i) { var o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = fq; g.gain.setValueAtTime(0.18, t + i * 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.6); o.connect(g); g.connect(ac.destination); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 0.7); }); } } catch (e) {}
@@ -1446,8 +1446,10 @@ function pondSuccess(wish) {
   pondWish = ''; mode = 'pond'; pondPanel();
 }
 function pondMiss(wish, msg) {
+  S.pondMiss = (S.pondMiss || 0) + 1;
   S.codex.unshift({ d: today(), w: wish || '許願池', o: 'sink', t: msg }); save();
-  say(msg + '再試一次吧。', '許願池');
+  if (S.pondMiss === 5) say('已經連續 5 次沒投進，給你一個提示：往上滑時，手指上方會出現瞄準圈，套住燈口變綠色再放開。', '許願池');
+  else say(msg + '再試一次吧。', '許願池');
   mode = 'pond'; pondPanel();
 }
 function updatePond(dt, t) {
@@ -2324,7 +2326,7 @@ function pondPanel() {
     h += '<textarea id="pondIn" maxlength="40" style="margin-top:8px;min-height:48px" placeholder="先寫下願望，例如：全家平安健康"></textarea>' +
       '<div class="row"><button class="btn" data-act="pondReady"' + (S.wcoins > 0 ? '' : ' disabled') + '>準備投幣</button><button class="btn ghost" data-act="goHunt">抓綠鬣蜥換幣</button></div>';
   } else {
-    h += '<div class="hint">願望：「' + esc(pondWish) + '」<br>手指往上滑，讓黃色圈圈套住燈口（變綠色）再<b>放開</b>，錢幣就會飛進去</div>' +
+    h += '<div class="hint">願望：「' + esc(pondWish) + '」<br>' + (S.pondMiss >= 5 ? '提示：手指往上滑，讓黃色圈圈套住燈口（變綠色）再<b>放開</b>' : '手指<b>往上滑</b>，在你覺得對的地方放開，把錢幣拋進燈口（連續沒進 ' + S.pondMiss + ' / 5 次）') + '</div>' +
       '<div class="row"><button class="btn ghost" data-act="pondReset">換個願望</button><button class="btn ghost" data-act="goHunt">抓綠鬣蜥換幣</button></div>';
   }
   render(h);
@@ -2411,7 +2413,7 @@ var ACT = {
   tBurn: function () { templeBurn(); },
   tBack: function () { showTemple(); },
   tWish: function () { switchTab('wish'); },
-  pondReady: function () { var v = ($('pondIn').value || '').replace(/^\s+|\s+$/g, ''); if (!v) { toast('先寫下願望'); return; } pondWish = v; pondPanel(); say('手指往上滑，讓圈圈套住燈口變綠色，再放開。', '許願池'); },
+  pondReady: function () { var v = ($('pondIn').value || '').replace(/^\s+|\s+$/g, ''); if (!v) { toast('先寫下願望'); return; } pondWish = v; pondPanel(); say(S.pondMiss >= 5 ? '手指往上滑，讓圈圈套住燈口變綠色，再放開。' : '手指往上滑，看準燈口再放開。', '許願池'); },
   pondReset: function () { pondWish = ''; pondPanel(); },
   goHunt: function () { switchTab('hunt'); },
   backPond: function () { switchTab('pond'); },
