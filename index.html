@@ -1631,10 +1631,11 @@ var LAN_S = 1.3;
 var SKY = { state: 'idle', heat: 0, vy: 0, t: 0, outcome: null };
 function updateSky(dt, t) {
   if (skyStar && skyStar.visible) { skyStar.userData.t += dt; skyStar.material.opacity = 0.6 + Math.sin(t * 6) * 0.4; skyStar.material.rotation += dt * 0.5; }
+  updateMass(dt);
   for (var i = 0; i < skyAmb.length; i++) { var a = skyAmb[i]; a.position.y += dt * 0.25; a.position.x += Math.sin(t * 0.3 + i) * dt * 0.1; if (a.position.y > 22) a.position.y = 3; a.material.opacity = 0.6 + Math.sin(t * 3 + i) * 0.25; }
   var S2 = SKY;
   if (S2.state === 'heat') {
-    if (skyHolding) { S2.heat += dt * 0.32; if (S2.heat >= 1.15) { skyHolding = false; releaseLantern(); } }
+    if (skyHolding) { S2.heat += dt * 0.32; if (S2.heat >= 1.15) { skyHolding = false; burnUp(); } }   // 超過紅色區：燒毀
     else S2.heat = Math.max(0, S2.heat - dt * 0.05);
     lantern.scale.set(LAN_S * (1 + S2.heat * 0.05), LAN_S * (1 + S2.heat * 0.07), LAN_S * (1 + S2.heat * 0.05));
     var hb = $('heatBar'); if (hb) hb.style.width = Math.min(100, S2.heat / 1.15 * 100) + '%';
@@ -1673,18 +1674,27 @@ var skyHolding = false;
 function releaseLantern() {
   if (SKY.state !== 'heat') return;
   var h = SKY.heat;
-  SKY.outcome = h < 0.7 ? 'weak' : h <= 1.0 ? 'good' : 'burn';
+  SKY.outcome = h < 0.7 ? 'weak' : h >= 0.96 && h <= 1.0 ? 'perfect' : h <= 1.0 ? 'good' : 'burn';   // 臨界點：萬燈齊放
   SKY.state = 'fly'; SKY.t = 0; SKY.vy = SKY.outcome === 'weak' ? 0.8 + h : 0.7;
   CAM.skyUp = { p: new THREE.Vector3(SKY_X + 1.1, 0.35, 2.6), l: lantern.position.clone().add(new THREE.Vector3(0, 0.6, 0)) }; camGo('skyUp');
   burnSnd('whoosh'); haptic(25);
-  if (SKY.outcome === 'good') { sfxFanfare(false); say('天燈冉冉升起，帶著你的願望飛向天際。', '天燈'); }
+  if (SKY.outcome === 'perfect') { CAM.skyUp.p.set(SKY_X + 1.8, 0.4, 4.8); massLaunch(); sfxFanfare(true); haptic([40, 40, 40, 40, 120]); say('剛好在臨界點！四面八方的天燈一起升空——萬燈齊放！', '天燈'); }
+  else if (SKY.outcome === 'good') { sfxFanfare(false); say('天燈冉冉升起，帶著你的願望飛向天際。', '天燈'); }
   else if (SKY.outcome === 'weak') say('熱氣不夠……天燈飄不高。', '天燈');
   else say('加熱太久，燈紙燒到了！', '天燈');
   skyPanel();
 }
 function skyLanded() {
   var o = SKY.outcome, w = skyTexts.filter(function (x) { return x; }).join('、') || '天燈';
-  if (o === 'good') {
+  if (o === 'perfect') {
+    S.skyN += 1; S.wcoins += 1; S.mood = clamp(S.mood + 1, 0, 10); updateCoinRow(); updateHud();
+    S.codex.unshift({ d: today(), w: '天燈：' + w, o: 'full', t: '剛好在臨界點放手，萬燈齊放，滿天星光。願望圓滿上達天聽。' });
+    floatText('萬燈齊放！許願幣 +1');
+    say('萬燈齊放，滿天都是你的願望。精靈也被感動了，送你一枚許願幣。', '天燈');
+  } else if (o === 'destroyed') {
+    S.codex.unshift({ d: today(), w: '天燈：' + w, o: 'twist', t: '加熱過頭，天燈還沒升空就燒毀了。' });
+    say('加熱過頭，天燈燒成灰了……再放一盞吧。', '天燈');
+  } else if (o === 'good') {
     S.skyN += 1; S.codex.unshift({ d: today(), w: '天燈：' + w, o: 'full', t: '天燈飛上夜空，化成一顆星，願望上達天聽。' });
     for (var i = 0; i < 40; i++) emit(CTEX.star, lantern.position.clone(), new THREE.Vector3(rnd(2), rnd(2), rnd(2)), 2, 0.18, false);
     say('天燈飛到看不見了，化成夜空裡的一顆星。願望已經上達天聽。', '天燈');
@@ -1693,6 +1703,50 @@ function skyLanded() {
     say('燈紙燒破，天燈飄落下來……願望只實現了一半。', '天燈');
   } else say('天燈落回地上。再加熱久一點，等指針進綠色區再放開。', '天燈');
   save(); skyPanel();
+}
+/* ---- 超過紅色區：天燈在地上燒毀 ---- */
+function burnUp() {
+  if (SKY.state !== 'heat') return;
+  SKY.state = 'burnup'; SKY.t = 0; SKY.outcome = 'destroyed';
+  burnSnd('ignite'); haptic([50, 30, 80]); say('火太大了！燈紙著火了！', '天燈'); skyPanel();
+}
+var charCol = new THREE.Color(0x1a0a05), whiteCol = new THREE.Color(0xffffff);
+function updateBurnUp(dt) {
+  if (SKY.state !== 'burnup') return;
+  SKY.t += dt; var k = Math.min(1, SKY.t / 2.4);
+  lanMat.color.copy(whiteCol).lerp(charCol, k); lanMat.emissiveIntensity = 0.8 * (1 - k) + Math.random() * 0.3 * (1 - k);
+  lantern.scale.set(LAN_S * (1 - k * 0.3), LAN_S * Math.max(0.05, 1 - k * 0.95), LAN_S * (1 - k * 0.3));   // 塌下去
+  lantern.rotation.z = Math.sin(SKY.t * 20) * 0.04 * (1 - k);
+  for (var i = 0; i < 3; i++) emit(TEX.fire, lantern.localToWorld(new THREE.Vector3(rnd(0.5), Math.random() * 1.2 * (1 - k), rnd(0.5))), new THREE.Vector3(rnd(0.3), 0.8 + Math.random(), rnd(0.3)), 0.8, 0.35 + Math.random() * 0.3);
+  if (k > 0.5 && Math.random() < 0.5) emit(TEX.ash, lantern.position.clone().add(new THREE.Vector3(rnd(0.6), 0.3, rnd(0.6))), new THREE.Vector3(rnd(0.4), 0.6 + Math.random() * 0.6, rnd(0.4)), 2.5, 0.12, false);
+  lanLight.intensity = 3 * (1 - k) + Math.random();
+  if (SKY.t > 2.8) { SKY.state = 'done'; lantern.visible = false; lanMat.color.copy(whiteCol); skyLanded(); }
+}
+/* ---- 萬燈齊放 ---- */
+var massTex = canvasTex(64, 96, function (x, w, h) {
+  var g = x.createRadialGradient(32, 52, 4, 32, 52, 46); g.addColorStop(0, 'rgba(255,220,140,.9)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+  x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#ffb347'; x.beginPath(); x.moveTo(14, 22); x.lineTo(50, 22); x.lineTo(44, 78); x.lineTo(20, 78); x.closePath(); x.fill();
+  x.fillStyle = '#fff1c4'; x.beginPath(); x.ellipse(32, 70, 8, 6, 0, 0, 7); x.fill();
+});
+var massLan = [];
+function massLaunch() {
+  for (var i = 0; i < 220; i++) {
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: massTex, transparent: true, depthWrite: false, opacity: 0 }));
+    var a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 16;
+    sp.position.set(SKY_X + Math.cos(a) * r, 0.3, -2 + Math.sin(a) * r * 0.8 - Math.random() * 6);
+    var sc = 0.4 + Math.random() * 0.25; sp.scale.set(sc, sc * 1.5, 1);
+    scene.add(sp); massLan.push({ s: sp, d: Math.random() * 3.5, v: 0.7 + Math.random() * 0.9, ph: Math.random() * 6, t: 0 });
+  }
+}
+function updateMass(dt) {
+  for (var i = massLan.length - 1; i >= 0; i--) {
+    var m = massLan[i]; m.t += dt; if (m.t < m.d) continue;
+    var tt = m.t - m.d;
+    m.s.position.y += m.v * dt * Math.min(1, tt / 1.5); m.s.position.x += Math.sin(tt * 0.7 + m.ph) * dt * 0.15;
+    m.s.material.opacity = Math.min(1, tt / 0.8) * (tt > 16 ? Math.max(0, 1 - (tt - 16) / 4) : 1) * (0.85 + Math.sin(tt * 5 + m.ph) * 0.15);
+    if (tt > 20) { scene.remove(m.s); m.s.material.dispose(); massLan.splice(i, 1); }
+  }
 }
 var skyStar = null;
 function showSkyStar(p) {
@@ -1703,7 +1757,7 @@ var skyRot = null, lanRotTarget = 0;
 var LAN_DIR = -1;
 function lanFaceRot(j) { var base = Math.round(lantern.rotation.y / (Math.PI * 2)) * Math.PI * 2; return base + LAN_DIR * j * Math.PI / 2; }
 function resetLantern() {
-  lanRotTarget = 0; if (skyStar) skyStar.visible = false; lanMat.opacity = 1;
+  lanRotTarget = 0; if (skyStar) skyStar.visible = false; lanMat.opacity = 1; lanMat.color.setHex(0xffffff);
   lantern.visible = true; lantern.position.set(SKY_X, 0.02, 0); lantern.rotation.set(0, 0, 0); lantern.scale.setScalar(LAN_S);
   SKY.state = 'idle'; SKY.heat = 0; SKY.outcome = null; camGo('sky');
 }
@@ -2772,12 +2826,13 @@ function skyPanel() {
       '<div style="position:relative;height:18px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden;max-width:420px;margin:0 auto">' +
       '<div style="position:absolute;left:' + (0.7 / 1.15 * 100) + '%;width:' + (0.3 / 1.15 * 100) + '%;top:0;bottom:0;background:rgba(80,220,120,.45)"></div>' +
       '<div style="position:absolute;left:' + (1.0 / 1.15 * 100) + '%;right:0;top:0;bottom:0;background:rgba(255,80,60,.4)"></div>' +
-      '<i id="heatBar" style="position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd34d,#ff7a2a);opacity:.9"></i></div>' +
-      '<div class="stat" style="text-align:center">太早放：飄不高；綠色區：升空；太久：燈紙燒破</div>';
-  } else if (SKY.state === 'fly') {
-    h += '<div class="hint">天燈升空中…</div>';
+      '<i id="heatBar" style="position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd34d,#ff7a2a);opacity:.9"></i>' +
+      '<div style="position:absolute;left:calc(' + (1.0 / 1.15 * 100) + '% - 2px);width:3px;top:-2px;bottom:-2px;background:#ffd700;box-shadow:0 0 6px #ffd700"></div></div>' +
+      '<div class="stat" style="text-align:center">太早放：飄不高；綠色區：升空；紅色區：燈紙燒破；超過紅色區：燒毀<br>綠紅交界的金線：？</div>';
+  } else if (SKY.state === 'fly' || SKY.state === 'burnup') {
+    h += '<div class="hint">' + (SKY.state === 'burnup' ? '天燈著火了…' : '天燈升空中…') + '</div>';
   } else {
-    h += '<div class="hint">' + (SKY.outcome === 'good' ? '天燈化成夜空中的一顆星。' : SKY.outcome === 'weak' ? '天燈落回地上，金紙還在燒，可以再試一次。' : '燈紙燒破了。') + '</div>' +
+    h += '<div class="hint">' + (SKY.outcome === 'perfect' ? '萬燈齊放！你的天燈和滿天天燈一起化成星光。' : SKY.outcome === 'good' ? '天燈化成夜空中的一顆星。' : SKY.outcome === 'weak' ? '天燈落回地上，金紙還在燒，可以再試一次。' : SKY.outcome === 'destroyed' ? '天燈燒毀了。' : '燈紙燒破了。') + '</div>' +
       '<div class="row">' + (SKY.outcome === 'weak' ? '<button class="btn" data-act="skyRetry">再加熱一次</button>' : '') + '<button class="btn ' + (SKY.outcome === 'weak' ? 'ghost' : '') + '" data-act="skyNew">再放一盞</button></div>';
   }
   render(h);
@@ -3019,7 +3074,7 @@ function loop() {
 
   updatePond(dt, elapsed); updatePoe(dt);
   if (camTo === CAM.fish) updateFish(dt, elapsed); else if (ripples.length === 0 && !fishes.length) {}
-  updateSky(dt, elapsed);
+  updateSky(dt, elapsed); updateBurnUp(dt);
   updateParticles(dt); updateFlyers(dt); updateBurners(dt); updateSouls(dt);
   fireAmbient((camTo === CAM.furnace || camTo === CAM.furnaceClose) && (mode === 'burning' || mode === 'temple' || mode === 'offer' || mode === 'result'), dt);
   renderer.render(scene, camera);
@@ -3063,7 +3118,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get NET() { return NET; }, fishScreens: function () { return fishes.filter(function (f) { return f.state === 'swim'; }).map(function (f) { var v = f.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get NET() { return NET; }, fishScreens: function () { return fishes.filter(function (f) { return f.state === 'swim'; }).map(function (f) { var v = f.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
