@@ -1781,7 +1781,8 @@ var bulbs = [];
   for (var i = 0; i < 18; i++) { var t = i / 17, bm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: cols[i % 5] })); bm.position.set(PIN_X - 1.7 + t * 3.4, 2.78 - Math.sin(t * Math.PI) * 0.18, PIN_Z - 1.7); pinG.add(bm); bulbs.push(bm); }
   var lamp1 = new THREE.PointLight(0xfff0c0, 0.7, 7); lamp1.position.set(PIN_X, 2.6, PIN_Z + 0.4); pinG.add(lamp1);
   var wood = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 });
-  var stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 1.3), wood); stand.position.set(PIN_X, 0.35, PIN_Z); pinG.add(stand);
+  var stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.34, 1.9), wood); stand.position.set(PIN_X, 0.17, PIN_Z); pinG.add(stand);
+  var brace = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.05, 0.08), wood); brace.position.set(PIN_X, 0.86, PIN_Z - 0.92); pinG.add(brace);   // 背撐
 })();
 /* 彈珠台本體（台面座標：x -0.6~0.6、y -1~1，往上為 +y） */
 var BW = 0.6, BH = 1.0, BR = 0.025, LANE_X = 0.5, ARC_C = 0.4, ARC_R = 0.6;
@@ -1840,10 +1841,10 @@ var plunger = new THREE.Group();
 var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BR, 20, 14), new THREE.MeshStandardMaterial({ color: 0xf2f2f8, metalness: 0.95, roughness: 0.12 }));
 ballMesh.visible = false; board.add(ballMesh);
 var PB = { ball: null, power: 0, charging: false, left: 10, score: 0, over: false, tick: 0 };
-function pinReset() { PB.ball = null; PB.left = 10; PB.score = 0; PB.over = false; PB.power = 0; ballMesh.visible = false; }
+function pinReset() { PB.hold = 0; pinFocusOn = false; PB.ball = null; PB.left = 10; PB.score = 0; PB.over = false; PB.power = 0; ballMesh.visible = false; }
 function ballToPlunger() { PB.ball = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 0, inLane: true, launched: false, sink: 0 }; ballMesh.visible = true; ballMesh.scale.setScalar(1); }
 function pinCharge(on) {
-  if (PB.over || PB.left <= 0) return;
+  if (PB.over || PB.left <= 0 || PB.hold > 0) return;
   if (!PB.ball) ballToPlunger();
   if (PB.ball.launched) return;
   if (on) { PB.charging = true; PB.power = 0; burnSnd('rustle'); }
@@ -1880,7 +1881,24 @@ function pinStep(b, h) {
     if (hd < 0.085) { b.vx += hx / hd * 3.2 * h; b.vy += hy / hd * 3.2 * h; }
   }
 }
+var PIN_OV = null, pinFocus = new THREE.Vector3(), pinFocusOn = false;
+function pinWorld(x, y) { return board.localToWorld(new THREE.Vector3(x, y, BR)); }
+function pinCamFollow(dt) {   // 珠子在跑時鏡頭跟著珠子，結束後回到全景
+  if (!PIN_OV) PIN_OV = { p: CAM.pin.p.clone(), l: CAM.pin.l.clone() };
+  var tp, tl;
+  if (pinFocusOn) {
+    tl = PIN_OV.l.clone().lerp(pinFocus, 0.85);
+    tp = tl.clone().add(new THREE.Vector3(0, 1.25, 1.35));
+  } else { tp = PIN_OV.p; tl = PIN_OV.l; }
+  var k = Math.min(1, dt * (pinFocusOn ? 8 : 3));
+  CAM.pin.p.lerp(tp, k); CAM.pin.l.lerp(tl, k);
+}
 function updatePinball(dt, t) {
+  pinCamFollow(dt);
+  if (PB.hold > 0) {   // 進洞或漏掉後停一下讓玩家看清楚
+    PB.hold -= dt;
+    if (PB.hold <= 0) { PB.hold = 0; pinFocusOn = false; nextBall(); }
+  }
   for (var i = 0; i < bulbs.length; i++) bulbs[i].visible = Math.sin(t * 3 + i * 0.9) > -0.6;
   if (PB.charging) PB.power = Math.min(1, PB.power + dt * 0.8);
   plunger.userData.spring.scale.y = 1 - PB.power * 0.6; plunger.children[1].position.y = -0.18 + 0.16 * 0 - PB.power * 0.08;
@@ -1889,26 +1907,27 @@ function updatePinball(dt, t) {
   var b = PB.ball; if (!b) return;
   if (b.sink > 0) {   // 掉進洞裡
     b.sink += dt; ballMesh.scale.setScalar(Math.max(0.01, 1 - b.sink * 2)); ballMesh.position.set(b.hx, b.hy, BR * (1 - b.sink * 2));
-    if (b.sink > 0.5) { PB.ball = null; ballMesh.visible = false; nextBall(); }
+    if (b.sink > 0.5 && !PB.hold) { PB.ball = null; ballMesh.visible = false; PB.hold = 0.7; }
     return;
   }
-  if (!b.launched) { ballMesh.position.set(b.x, b.y - PB.power * 0.08, BR); return; }
+  if (!b.launched) { pinFocusOn = false; ballMesh.position.set(b.x, b.y - PB.power * 0.08, BR); return; }
   var n = 8, h = Math.min(dt, 0.033) / n;
   for (var k = 0; k < n; k++) {
     pinStep(b, h);
     if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) {
       var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) {
-        b.sink = 0.001; b.hx = o.x; b.hy = o.y; PB.score += o.p; addPinPts(o.p);
+        b.sink = 0.001; b.hx = o.x; b.hy = o.y; PB.score += o.p; addPinPts(o.p); pinFocus.copy(pinWorld(o.x, o.y));
         floatText('+' + o.p); celTink(); haptic(o.p >= 50 ? [20, 30, 20] : 15); if (o.p >= 100) sfxFanfare(false);
         return;
       }
     }
     if (b.y < -BH + 0.05) {
       if (b.x > LANE_X) { b.x = (LANE_X + BW) / 2; b.y = -BH + 0.06; b.vx = b.vy = 0; b.launched = false; toast('力道不夠，珠子滑回來了'); return; }
-      sfxClack(); PB.ball = null; ballMesh.visible = false; nextBall(); return;   // 掉到底：沒進洞
+      sfxClack(); haptic(30); floatText('漏掉了…'); pinFocus.copy(pinWorld(b.x, -BH + 0.05)); PB.ball = null; ballMesh.visible = false; PB.hold = 1.0; return;   // 掉到底：沒進洞
     }
   }
   ballMesh.position.set(b.x, b.y, BR);
+  pinFocus.copy(pinWorld(b.x, b.y)); pinFocusOn = true;
 }
 function nextBall() {
   PB.left -= 1;
@@ -1931,7 +1950,7 @@ var CAM = {
   poe: { p: new THREE.Vector3(0.2, 1.9, 4.4), l: new THREE.Vector3(0.1, 0.25, 1.3) },
   sky: { p: new THREE.Vector3(SKY_X + 0.5, 1.6, 5.6), l: new THREE.Vector3(SKY_X, 1.3, 0) },
   skyUp: { p: new THREE.Vector3(SKY_X + 0.6, 1.5, 5.4), l: new THREE.Vector3(SKY_X, 1.6, 0) },
-  pin: { p: new THREE.Vector3(PIN_X, 3.2, PIN_Z + 2.4), l: new THREE.Vector3(PIN_X, 0.75, PIN_Z - 0.05) },
+  pin: { p: new THREE.Vector3(PIN_X, 3.45, PIN_Z + 2.7), l: new THREE.Vector3(PIN_X, 0.8, PIN_Z - 0.05) },
   celebrate: { p: new THREE.Vector3(0.3, 3.3, 8.2), l: new THREE.Vector3(0.1, 1.5, 0) },
   furnaceClose: { p: new THREE.Vector3(TEMPLE_X + 0.3, 1.3, 2.35), l: new THREE.Vector3(TEMPLE_X, 0.98, -0.1) },
   water:   { p: new THREE.Vector3(WATER_X + 1.2, 2.6, 7.6), l: new THREE.Vector3(WATER_X, 1.9, -0.4) }
