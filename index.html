@@ -73,7 +73,12 @@ background:#e8c16a;color:#2a1a40;font-family:inherit}
 .entry .t{color:#b8a98a;font-size:calc(12px * var(--fs, 1))}
 .entry .w{color:#f3c96b;font-weight:600}
 .tag{display:inline-block;font-size:calc(11px * var(--fs, 1));padding:1px 6px;border-radius:6px;margin-left:6px;vertical-align:1px}
-.tag.full{background:#2e7d4f}.tag.temple{background:#8a6a1a}.tag.twist{background:#8e3b2f}.tag.merit{background:#2f5a8e}
+.tag.full{background:#2e7d4f}.tag.temple{background:#8a6a1a}.tag.twist{background:#8e3b2f}.tag.merit{background:#2f5a8e}.tag.pin{background:#6a3f9a}.tag.miss{background:#4a4a5e}
+.cxf{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.cxf::-webkit-scrollbar{display:none}
+.cxf button{flex:none;font:inherit;font-size:calc(13px * var(--fs, 1));color:#e8dcc0;background:rgba(255,255,255,.06);border:1px solid rgba(232,193,106,.3);border-radius:999px;padding:4px 10px}
+.cxf button.on{background:#e8c16a;color:#1a1230;font-weight:700}
+.cxd{font-size:calc(12px * var(--fs, 1));color:#b9a77d;margin:10px 0 2px;letter-spacing:1px}
+.cxn{display:inline-block;margin-left:6px;font-size:calc(12px * var(--fs, 1));color:#f3c96b}
 .deed{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:6px;font-size:calc(15px * var(--fs, 1))}
 .deed button{margin-left:auto;padding:6px 12px;border-radius:8px;border:0;background:#e8c16a;color:#2a1a40;font-weight:600;font-family:inherit}
 .deed button:disabled{background:#555;color:#aaa}
@@ -166,7 +171,7 @@ function syncMerit() {
     localStorage.setItem(SHARED_KEY, String(S.merit));
   } catch (e) {}
 }
-function save() { syncMerit(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+function save() { syncMerit(); if (S.codex && S.codex.length > 300) S.codex.length = 300; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 save();
 
 /* ================= 小工具 ================= */
@@ -1934,7 +1939,7 @@ function updatePinball(dt, t) {
 }
 function nextBall() {
   PB.left -= 1;
-  if (PB.left <= 0) { PB.over = true; say('這局得了 ' + PB.score + ' 分！', '打彈珠'); S.codex.unshift({ d: today(), w: '打彈珠', o: 'temple', t: '一局 10 顆珠，得 ' + PB.score + ' 分。' }); save(); }
+  if (PB.left <= 0) { PB.over = true; say('這局得了 ' + PB.score + ' 分！', '打彈珠'); S.codex.unshift({ d: today(), w: '打彈珠', o: 'pin', t: '一局 10 顆珠，得 ' + PB.score + ' 分。' }); save(); }
   pinPanel();
 }
 function addPinPts(p) {
@@ -2733,7 +2738,7 @@ function showMem() {
   h += '</div><div class="stat" style="margin-top:12px">把圖鑑紀錄化為碎片（紀錄會被遺忘）：</div>';
   var cnt = 0;
   for (i = 0; i < S.codex.length && cnt < 8; i++) {
-    var c = S.codex[i]; if (c.forgot || c.o === 'temple' || c.w === '牽水狀') continue; cnt++;
+    var c = S.codex[i]; if (c.forgot || c.o === 'temple' || c.o === 'pin' || c.o === 'sink' || c.w === '牽水狀' || c.w === '打彈珠') continue; cnt++;
     h += '<div class="deed"><div>' + esc(c.w) + '</div><button data-act="memFromCodex" data-arg="' + i + '">化為碎片</button></div>';
   }
   if (!cnt) h += '<div class="stat">目前沒有可化為碎片的紀錄。</div>';
@@ -2767,7 +2772,7 @@ function localStory(list) {
 }
 function showStory() {
   var list = [];
-  for (var i = S.codex.length - 1; i >= 0 && list.length < 10; i--) if (!S.codex[i].forgot) list.push(S.codex[i]);
+  for (var i = S.codex.length - 1; i >= 0 && list.length < 10; i--) { var cc = S.codex[i]; if (!cc.forgot && cc.o !== 'sink' && cc.o !== 'pin' && cc.w !== '打彈珠') list.push(cc); }
   if (!list.length) { toast('圖鑑還是空的'); return; }
   mode = 'story';
   render(tabsHtml() + '<div class="hint">精靈翻開圖鑑，清了清喉嚨…</div>');
@@ -2921,15 +2926,53 @@ function huntPanel() {
 }
 
 /* ---- 圖鑑 ---- */
+var codexCat = 'all';
+var CX_CATS = [['all', '全部'], ['wish', '許願'], ['pond', '許願池'], ['sky', '天燈'], ['pin', '打彈珠'], ['water', '牽水狀'], ['temple', '金爐']];
+function cxCat(c) {
+  if (c.o === 'pond' || c.o === 'sink') return 'pond';
+  if (c.o === 'pin' || c.w === '打彈珠') return 'pin';
+  if (/^天燈/.test(c.w)) return 'sky';
+  if (c.w === '牽水狀') return 'water';
+  if (c.o === 'temple' || /^金爐/.test(c.w)) return 'temple';
+  return 'wish';
+}
+function cxTag(c) {
+  var k = cxCat(c);
+  if (c.o === 'pond') return '<span class="tag full">投進神燈</span>';
+  if (c.o === 'sink') return '<span class="tag miss">沒投進</span>';
+  if (k === 'pin') return '<span class="tag pin">成績</span>';
+  if (c.o === 'twist') return '<span class="tag twist">' + (k === 'sky' ? '燒毀' : '猴爪') + '</span>';
+  if (c.o === 'merit') return '<span class="tag merit">陰德</span>';
+  if (c.o === 'temple') return '<span class="tag temple">金爐</span>';
+  return '<span class="tag full">實現</span>' + (c.th ? '<span class="tag temple">已還願</span>' : '');
+}
 function showCodex() {
-  var h = tabsHtml() + '<div class="row" style="margin-top:0"><button class="btn ghost" data-act="story">聽精靈說故事</button><button class="btn ghost" data-act="goMem">記憶碎片（' + S.memories.length + '）</button></div><div class="list">';
+  mode = 'codex';
+  var cnt = { all: 0 }, i, c, k;
+  for (i = 0; i < S.codex.length; i++) { k = cxCat(S.codex[i]); cnt[k] = (cnt[k] || 0) + 1; cnt.all++; }
+  if (codexCat !== 'all' && !cnt[codexCat]) codexCat = 'all';
+  var h = tabsHtml() + '<div class="row" style="margin-top:0"><button class="btn ghost" data-act="story">聽精靈說故事</button><button class="btn ghost" data-act="goMem">記憶碎片（' + S.memories.length + '）</button></div>';
+  h += '<div class="cxf">';
+  CX_CATS.forEach(function (q) { if (q[0] === 'all' || cnt[q[0]]) h += '<button class="' + (codexCat === q[0] ? 'on' : '') + '" data-act="cxCat" data-arg="' + q[0] + '">' + q[1] + ' ' + (cnt[q[0]] || 0) + '</button>'; });
+  h += '</div><div class="list">';
   if (!S.codex.length) h += '<div class="hint">還沒有任何願望紀錄。</div>';
-  for (var i = 0; i < S.codex.length; i++) {
-    var c = S.codex[i];
-    var tg = c.o === 'pond' ? '<span class="tag full">許願池・可達成</span>' : c.o === 'sink' ? '<span class="tag merit">沉入池底</span>' : c.o === 'twist' ? '<span class="tag twist">猴爪</span>' : c.o === 'merit' ? '<span class="tag merit">陰德</span>' : c.o === 'temple' ? '<span class="tag temple">金爐</span>' : '<span class="tag full">實現</span>' + (c.th ? '<span class="tag temple">已還願</span>' : '');
-    if (c.forgot) { h += '<div class="entry" style="opacity:.45"><div class="t">' + c.d + '</div><div>（這段紀錄已化為記憶碎片，想不起來了）</div></div>'; continue; }
-    h += '<div class="entry"><div class="t">' + c.d + '</div><div class="w">' + esc(c.w) + tg + '</div><div>' + esc(c.t) + '</div></div>';
+  /* 同一天、同一件事連續發生的合併成一筆（例如連續沒投進） */
+  var rows = [], lastD = '';
+  for (i = 0; i < S.codex.length; i++) {
+    c = S.codex[i];
+    if (codexCat !== 'all' && cxCat(c) !== codexCat) continue;
+    var key = c.forgot ? 'forgot' + i : c.d + '|' + c.w + '|' + c.o + '|' + (c.o === 'sink' ? '' : c.t);
+    var prev = rows[rows.length - 1];
+    if (prev && prev.key === key) { prev.n++; continue; }
+    rows.push({ key: key, c: c, n: 1 });
   }
+  rows.forEach(function (r) {
+    var c = r.c;
+    if (c.d !== lastD) { h += '<div class="cxd">' + c.d + '</div>'; lastD = c.d; }
+    if (c.forgot) { h += '<div class="entry" style="opacity:.45"><div>（這段紀錄已化為記憶碎片，想不起來了）</div></div>'; return; }
+    var txt = c.o === 'sink' ? (r.n > 1 ? '錢幣連續 ' + r.n + ' 次沒投進神燈。' : c.t) : c.t;
+    h += '<div class="entry"><div class="w">' + esc(c.w) + cxTag(c) + (r.n > 1 && c.o !== 'sink' ? '<span class="cxn">×' + r.n + '</span>' : '') + '</div><div>' + esc(txt) + '</div></div>';
+  });
   render(h + '</div>');
 }
 
@@ -3026,6 +3069,7 @@ var ACT = {
     showResult('full', q.fulfill, '獻上的記憶：' + gone.map(function (m) { return m.text; }).join('、'));
   },
   goMem: function () { showMem(); },
+  cxCat: function (a) { codexCat = a; showCodex(); },
   toCodex: function () { mode = 'codex'; showCodex(); },
   memTreasure: function () {
     var v = ($('memIn').value || '').replace(/^\s+|\s+$/g, '');
