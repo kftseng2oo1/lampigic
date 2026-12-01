@@ -143,7 +143,8 @@ function freshSave() {
     papers: { tian: 2, shou: 5, ge: 10, fu: 20, yin: 5 },
     merit: 0, mood: 5, day: '', wishesToday: 0, waterToday: 0,
     deeds: [], codex: [], giftDay: '', voice: true,
-    memories: [], pending: [], memDay: '', endings: 0
+    memories: [], pending: [], memDay: '', endings: 0,
+    wcoins: 1, igu: 0, iguTotal: 0, pondWins: 0
   };
 }
 var S;
@@ -1040,11 +1041,277 @@ function updateCelebration(dt) {
   table.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.04 * tableGlow;
 }
 
+/* ================= 許願池：開蓋神燈、投幣；池後大樹上的綠鬣蜥 ================= */
+var POND_X = 20;
+var pond = new THREE.Group(); pond.position.set(POND_X, 0, 0); scene.add(pond);
+var pondCoins = [], ripples = [];
+(function () {
+  var stone = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.95 });
+  var rim = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.28, 12, 64), stone); rim.rotation.x = Math.PI / 2; rim.position.y = 0.28; pond.add(rim);
+  for (var i = 0; i < 28; i++) {   // 池邊石塊
+    var a = i / 28 * Math.PI * 2, st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + Math.random() * 0.08), stone);
+    st.position.set(Math.cos(a) * 2.75, 0.38, Math.sin(a) * 2.75); st.rotation.set(Math.random(), Math.random(), 0); pond.add(st);
+  }
+  var bottom = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), new THREE.MeshStandardMaterial({ color: 0x1d4d5e, roughness: 1 }));
+  bottom.rotation.x = -Math.PI / 2; bottom.position.y = 0.04; pond.add(bottom);
+  var water = new THREE.Mesh(new THREE.CircleGeometry(2.62, 48), new THREE.MeshStandardMaterial({ color: 0x3fa3c8, transparent: true, opacity: 0.55, roughness: 0.15, metalness: 0.3, emissive: 0x0c4a66, emissiveIntensity: 0.4 }));
+  water.rotation.x = -Math.PI / 2; water.position.y = 0.36; pond.add(water); pond.userData.water = water;
+  for (i = 0; i < 26; i++) {   // 池底錢幣
+    var c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 16), new THREE.MeshStandardMaterial({ color: 0xd8a83c, metalness: 0.6, roughness: 0.35 }));
+    var r = 0.7 + Math.random() * 1.7, b = Math.random() * Math.PI * 2;
+    c.position.set(Math.cos(b) * r, 0.06, Math.sin(b) * r); c.rotation.set(rnd(0.4), 0, rnd(0.4)); pond.add(c);
+  }
+  var rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 1), stone); rock.scale.set(1.2, 0.75, 1.2); rock.position.y = 0.38; pond.add(rock);
+  [0, 2.1, 4.2].forEach(function (a) {   // 蓮葉
+    var pad = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20, 0.3, Math.PI * 2 - 0.3), new THREE.MeshStandardMaterial({ color: 0x3e8a3a, side: THREE.DoubleSide }));
+    pad.rotation.x = -Math.PI / 2; pad.position.set(Math.cos(a) * 1.8, 0.37, Math.sin(a) * 1.8); pond.add(pad);
+    var fl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff9ec4, emissive: 0x803050, emissiveIntensity: 0.3 })); fl.scale.y = 0.7; fl.position.set(Math.cos(a) * 1.8 + 0.08, 0.43, Math.sin(a) * 1.8); pond.add(fl);
+  });
+  var pl = new THREE.PointLight(0x9fe0ff, 0.8, 7); pl.position.set(0, 2.2, 1.5); pond.add(pl);
+})();
+/* 開蓋的神燈 */
+var pondGold = new THREE.MeshStandardMaterial({ color: 0xd8a83c, metalness: 0.55, roughness: 0.3, emissive: 0xff9a2e, emissiveIntensity: 0.12 });
+var pondLamp = lamp.clone();
+(function () {
+  pondLamp.traverse(function (o) { if (o.isMesh) o.material = pondGold; });
+  var lidG = new THREE.Group(); lidG.position.set(-0.2, 0.64, 0);
+  var lidParts = pondLamp.children.filter(function (o) { return o.position.y >= 0.6 && Math.abs(o.position.x) < 0.001; });
+  lidParts.forEach(function (o) { pondLamp.remove(o); o.position.x += 0.2; o.position.y -= 0.64; lidG.add(o); });
+  lidG.rotation.z = 1.95; pondLamp.add(lidG);
+  var hole = new THREE.Mesh(new THREE.CircleGeometry(0.19, 24), new THREE.MeshBasicMaterial({ color: 0x2a1200 })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.645; pondLamp.add(hole);
+  var glowIn = new THREE.Mesh(new THREE.CircleGeometry(0.15, 24), new THREE.MeshBasicMaterial({ color: 0xffc04a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glowIn.rotation.x = -Math.PI / 2; glowIn.position.y = 0.648; pondLamp.add(glowIn); pondLamp.userData.glowIn = glowIn;
+})();
+pondLamp.scale.setScalar(1.15); pondLamp.position.set(-0.1, 0.62, 0); pondLamp.rotation.set(0, -0.6, 0);
+pond.add(pondLamp);
+var pondBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.18, 6, 32, 1, true), new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: 0xffd34d }));
+pondBeam.visible = false; scene.add(pondBeam);
+function pondMouth() { return pondLamp.localToWorld(new THREE.Vector3(0, 0.64, 0)); }
+
+/* 大樹與網子（綠鬣蜥棲息處） */
+var branches = [], treeGroup = new THREE.Group(); scene.add(treeGroup);
+(function () {
+  var bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9 });
+  var leafA = new THREE.MeshStandardMaterial({ color: 0x3f8f3a, roughness: 0.8 }), leafB = new THREE.MeshStandardMaterial({ color: 0x2e6f2c, roughness: 0.8 });
+  [[-1.9, -6.2], [0.3, -7.2], [2.1, -6.0]].forEach(function (tp, ti) {
+    var tx = POND_X + tp[0], tz = tp[1];
+    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 5.6, 10), bark); trunk.position.set(tx, 2.8, tz); treeGroup.add(trunk);
+    [[2.0, 1], [2.9, -1], [3.8, 1], [4.6, -1]].forEach(function (bh, bi) {
+      var dir = bh[1] * (ti === 1 ? -1 : 1), len = 1.5 + Math.random() * 0.5, rise = 0.25 + Math.random() * 0.25;
+      var s0 = new THREE.Vector3(tx, bh[0], tz), s1 = new THREE.Vector3(tx + dir * len, bh[0] + rise, tz + rnd(0.6));
+      var mid = s0.clone().lerp(s1, 0.5), d = s1.clone().sub(s0);
+      var br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, d.length(), 8), bark);
+      br.position.copy(mid); br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); treeGroup.add(br);
+      branches.push({ a: s0, b: s1 });
+      for (var k = 0; k < 3; k++) {
+        var lf = new THREE.Mesh(new THREE.SphereGeometry(0.35 + Math.random() * 0.2, 10, 8), k % 2 ? leafA : leafB);
+        lf.position.copy(s1).add(new THREE.Vector3(rnd(0.6), 0.25 + Math.random() * 0.3, rnd(0.5))); treeGroup.add(lf);
+      }
+    });
+    for (var k2 = 0; k2 < 5; k2++) { var top = new THREE.Mesh(new THREE.SphereGeometry(0.7 + Math.random() * 0.3, 12, 10), k2 % 2 ? leafA : leafB); top.position.set(tx + rnd(1.4), 5.6 + Math.random() * 0.6, tz + rnd(0.8)); treeGroup.add(top); }
+  });
+  var netTex = canvasTex(256, 128, function (x, w, h) { x.clearRect(0, 0, w, h); x.strokeStyle = 'rgba(240,240,220,.9)'; x.lineWidth = 2; for (var i = 0; i <= w; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); } for (i = 0; i <= h; i += 16) { x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); } });
+  var net = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 3.2), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  net.rotation.x = -Math.PI / 2; net.position.set(POND_X + 0.2, 0.6, -6.4); treeGroup.add(net);
+  var post = new THREE.MeshStandardMaterial({ color: 0x8a6a3a });
+  [[-4.2, -1.6], [4.2, -1.6], [-4.2, 1.6], [4.2, 1.6]].forEach(function (q) { var pp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), post); pp.position.set(POND_X + 0.2 + q[0], 0.35, -6.4 + q[1]); treeGroup.add(pp); });
+})();
+
+/* 綠鬣蜥 */
+function makeIguana(orange) {
+  var g = new THREE.Group();
+  var skin = new THREE.MeshStandardMaterial({ color: orange ? 0xd9822b : 0x5cbf4a, roughness: 0.6 });
+  var dark = new THREE.MeshStandardMaterial({ color: orange ? 0x8a4a18 : 0x2f6f28, roughness: 0.7 });
+  var body = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), skin); body.scale.set(0.3, 0.1, 0.11); g.add(body);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), skin); head.scale.set(0.11, 0.07, 0.07); head.position.set(0.33, 0.03, 0); g.add(head);
+  var snout = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.1, 10), skin); snout.rotation.z = -Math.PI / 2; snout.position.set(0.44, 0.02, 0); g.add(snout);
+  var dew = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), new THREE.MeshStandardMaterial({ color: 0xf2c230, side: THREE.DoubleSide })); dew.position.set(0.3, -0.06, 0); g.add(dew);
+  for (var s = -1; s <= 1; s += 2) { var eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), new THREE.MeshBasicMaterial({ color: 0x111111 })); eye.position.set(0.37, 0.05, s * 0.05); g.add(eye); }
+  for (var k = 0; k < 8; k++) { var sp = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.05, 5), dark); sp.position.set(0.3 - k * 0.07, 0.1 - Math.abs(k - 2) * 0.004, 0); g.add(sp); }
+  [[0.18, 1], [0.18, -1], [-0.16, 1], [-0.16, -1]].forEach(function (q) { var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.014, 0.12, 6), skin); leg.position.set(q[0], -0.06, q[1] * 0.1); leg.rotation.x = q[1] * 0.9; g.add(leg); });
+  var tailTex = canvasTex(64, 16, function (x, w, h) { x.fillStyle = orange ? '#d9822b' : '#5cbf4a'; x.fillRect(0, 0, w, h); x.fillStyle = orange ? '#7a3a10' : '#244f1e'; for (var i = 0; i < w; i += 10) x.fillRect(i, 0, 4, h); });
+  var tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.85, 10), new THREE.MeshStandardMaterial({ map: tailTex, roughness: 0.6 }));
+  tail.rotation.z = Math.PI / 2; tail.position.set(-0.68, 0, 0); g.add(tail); g.userData.tail = tail; g.userData.head = head;
+  g.scale.setScalar(1.15);
+  return g;
+}
+var iguanas = [], huntT = 0;
+function spawnIguana() {
+  var br = branches[Math.floor(Math.random() * branches.length)];
+  var m = makeIguana(Math.random() < 0.35);
+  var ig = { m: m, br: br, u: 0.2 + Math.random() * 0.6, target: Math.random(), speed: 0.04 + Math.random() * 0.06, state: 'idle', t: 0, v: null, fade: 0, ph: Math.random() * 6 };
+  scene.add(m); iguanas.push(ig); placeIguana(ig);
+}
+function placeIguana(ig) {
+  var p = ig.br.a.clone().lerp(ig.br.b, ig.u), d = ig.br.b.clone().sub(ig.br.a).normalize();
+  ig.m.position.copy(p).add(new THREE.Vector3(0, 0.1, 0));
+  var face = ig.target > ig.u ? 1 : -1;
+  ig.m.rotation.set(0, Math.atan2(-d.z * face, d.x * face), Math.asin(clamp(d.y, -1, 1)) * face);
+}
+function updateHunt(dt) {
+  if (!iguanas.length && branches.length) for (var n = 0; n < 6; n++) spawnIguana();
+  for (var i = iguanas.length - 1; i >= 0; i--) {
+    var ig = iguanas[i]; ig.t += dt;
+    if (ig.state === 'idle') {
+      if (Math.abs(ig.target - ig.u) < 0.02) { if (Math.random() < dt * 0.4) ig.target = 0.15 + Math.random() * 0.8; }
+      else { ig.u += Math.sign(ig.target - ig.u) * ig.speed * dt * (ig.scared ? 4 : 1); placeIguana(ig); }
+      ig.m.userData.tail.rotation.y = Math.sin(ig.t * 2 + ig.ph) * 0.25;
+      ig.m.userData.head.position.y = 0.03 + Math.max(0, Math.sin(ig.t * 3 + ig.ph)) * 0.02;   // 點頭
+    } else if (ig.state === 'fall') {
+      ig.v.y -= 9 * dt; ig.m.position.addScaledVector(ig.v, dt); ig.m.rotation.x += dt * 8; ig.m.rotation.z += dt * 5;
+      if (ig.m.position.y < 0.68) { ig.m.position.y = 0.68; ig.v.y = Math.abs(ig.v.y) * 0.3; ig.v.x *= 0.5; ig.v.z *= 0.5; if (Math.abs(ig.v.y) < 0.6) { ig.state = 'caught'; ig.t = 0; caughtOne(ig); } }
+    } else if (ig.state === 'caught') {
+      if (ig.t > 1.2) { ig.m.scale.multiplyScalar(Math.max(0, 1 - dt * 3)); if (ig.m.scale.x < 0.05) { scene.remove(ig.m); iguanas.splice(i, 1); setTimeout(spawnIguana, 1500 + Math.random() * 2500); } }
+    }
+  }
+}
+function caughtOne(ig) {
+  S.igu += 1; S.iguTotal += 1; burnSnd('rustle'); haptic(20);
+  floatText('捕獲 +1');
+  if (S.igu >= 5) { S.igu -= 5; S.wcoins += 1; setTimeout(function () { floatText('換得許願幣 1 枚'); sfxFanfare(false); }, 600); }
+  save(); if (mode === 'hunt') huntPanel();
+}
+var bullets = [], lastShot = 0;
+function shoot(x, y) {
+  var now = performance.now(); if (now - lastShot < 320) return; lastShot = now;
+  sfxShot(); haptic(15); gunKick();
+  var best = null, bestD = 1e9;
+  for (var i = 0; i < iguanas.length; i++) {
+    var ig = iguanas[i]; if (ig.state !== 'idle') continue;
+    var v = ig.m.position.clone().project(camera), sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H, d = Math.sqrt((sx - x) * (sx - x) + (sy - y) * (sy - y));
+    if (d < bestD) { bestD = d; best = ig; }
+  }
+  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
+  var target = best && bestD < 46 ? best.m.position.clone() : ray.ray.at(8, new THREE.Vector3());
+  var from = camera.position.clone().add(new THREE.Vector3(0, -0.5, 0));
+  var b = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.spark, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); b.scale.setScalar(0.15); b.position.copy(from); scene.add(b);
+  bullets.push({ s: b, from: from, to: target, t: 0, hit: best && bestD < 46 ? best : null });
+  if (!(best && bestD < 46)) { iguanas.forEach(function (o) { if (o.state === 'idle' && Math.random() < 0.5) { o.scared = true; o.target = Math.random() < 0.5 ? 0.1 : 0.95; setTimeout(function () { o.scared = false; }, 1500); } }); }
+}
+function updateBullets(dt) {
+  for (var i = bullets.length - 1; i >= 0; i--) {
+    var b = bullets[i]; b.t += dt / 0.14;
+    b.s.position.lerpVectors(b.from, b.to, Math.min(1, b.t));
+    if (b.t >= 1) {
+      scene.remove(b.s); b.s.material.dispose(); bullets.splice(i, 1);
+      for (var k = 0; k < 6; k++) emit(TEX.spark, b.to, new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5)), 0.4, 0.08);
+      if (b.hit && b.hit.state === 'idle') { b.hit.state = 'fall'; b.hit.v = new THREE.Vector3(rnd(0.8), 0.8, 0.3 + Math.random() * 0.4); for (k = 0; k < 8; k++) emitG(CTEX.leaf, b.to, new THREE.Vector3(rnd(1.2), Math.random(), rnd(1.2)), 1.6, 0.12, 2, false); }
+    }
+  }
+}
+function sfxShot() {
+  try {
+    var ac = burnAC(); if (!ac || !S.voice) return; var t = ac.currentTime;
+    var src = ac.createBufferSource(); src.buffer = noiseBuf; var f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.8;
+    var g = ac.createGain(); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t, Math.random()); src.stop(t + 0.13);
+    var o = ac.createOscillator(), g2 = ac.createGain(); o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.1);
+    g2.gain.setValueAtTime(0.4, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.connect(g2); g2.connect(ac.destination); o.start(t); o.stop(t + 0.13);
+  } catch (e) {}
+}
+/* 槍（畫面下方的空氣槍） */
+var gunEl = null;
+function gunShow(on) {
+  if (!gunEl) {
+    gunEl = document.createElement('div');
+    gunEl.style.cssText = 'position:fixed;left:50%;width:120px;margin-left:-60px;z-index:6;pointer-events:none;transition:transform .08s';
+    gunEl.innerHTML = '<svg viewBox="0 0 120 150" width="120" height="150"><rect x="52" y="0" width="16" height="78" rx="4" fill="#3a3a40"/><rect x="48" y="70" width="24" height="18" rx="3" fill="#55555c"/><rect x="55" y="4" width="10" height="10" fill="#c9a96a"/><path d="M38 84 h44 l8 66 h-60z" fill="#7a4a24"/><rect x="40" y="90" width="40" height="6" fill="#5a3418"/></svg>';
+    document.body.appendChild(gunEl);
+  }
+  gunEl.style.display = on ? '' : 'none';
+  if (on) gunEl.style.bottom = ($('panel').offsetHeight - 20) + 'px';
+}
+function gunKick() { if (!gunEl) return; gunEl.style.transform = 'translateY(14px) scale(.97)'; setTimeout(function () { gunEl.style.transform = ''; }, 90); }
+
+/* 投幣 */
+var toss = null, tossMarker = null, flyingCoins = [];
+var TOSS_FROM = new THREE.Vector3(POND_X, 1.1, 3.4);
+function tossLanding(dx, dy) {
+  var len = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dx, -dy), pw = clamp(len / (H * 0.32), 0.1, 1.5);
+  return new THREE.Vector3(TOSS_FROM.x + Math.sin(ang) * pw * 4.2, 0.36, TOSS_FROM.z - Math.cos(ang) * pw * 4.2);
+}
+function tossPreview(dx, dy) {
+  if (!tossMarker) { tossMarker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })); tossMarker.rotation.x = -Math.PI / 2; scene.add(tossMarker); }
+  var L = tossLanding(dx, dy); tossMarker.visible = dy < -10; tossMarker.position.set(L.x, 0.38, L.z);
+}
+function tossCoin(dx, dy) {
+  if (S.wcoins <= 0) { toast('沒有許願幣了，去抓綠鬣蜥吧'); return; }
+  S.wcoins -= 1; save();
+  var L = tossLanding(dx, dy), mouth = pondMouth();
+  var hitLamp = Math.sqrt((L.x - mouth.x) * (L.x - mouth.x) + (L.z - mouth.z) * (L.z - mouth.z)) < 0.34;
+  var to = hitLamp ? mouth.clone() : L;
+  var m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.014, 20), new THREE.MeshStandardMaterial({ color: 0xffd34d, metalness: 0.7, roughness: 0.25, emissive: 0x6a4a00, emissiveIntensity: 0.4 }));
+  m.position.copy(TOSS_FROM); scene.add(m);
+  flyingCoins.push({ m: m, from: TOSS_FROM.clone(), to: to, t: 0, dur: 1.0, hit: hitLamp, wish: pondWish });
+  burnSnd('whoosh'); haptic(18);
+  if (tossMarker) tossMarker.visible = false;
+  mode = 'tossing'; pondPanel();
+}
+function updateCoins(dt) {
+  for (var i = flyingCoins.length - 1; i >= 0; i--) {
+    var c = flyingCoins[i]; c.t += dt / c.dur;
+    var t = Math.min(1, c.t);
+    c.m.position.lerpVectors(c.from, c.to, t); c.m.position.y += Math.sin(t * Math.PI) * 1.6; c.m.rotation.x += dt * 14;
+    if (c.t >= 1) {
+      flyingCoins.splice(i, 1);
+      var r = Math.sqrt((c.to.x - POND_X) * (c.to.x - POND_X) + c.to.z * c.to.z);
+      if (c.hit) { scene.remove(c.m); pondSuccess(c.wish); }
+      else if (r < 2.55) {   // 落水
+        splash(c.to); c.m.rotation.set(rnd(0.3), 0, rnd(0.3)); c.m.position.y = 0.07; pondCoins.push(c.m);
+        if (pondCoins.length > 30) scene.remove(pondCoins.shift());
+        pondMiss(c.wish, '錢幣落進水裡，沉到池底…');
+      } else { celTink(); emit(TEX.spark, c.to, new THREE.Vector3(0, 0.6, 0), 0.5, 0.15); scene.remove(c.m); pondMiss(c.wish, '錢幣打在池邊，彈了出去。'); }
+    }
+  }
+  for (i = ripples.length - 1; i >= 0; i--) {
+    var rp = ripples[i]; rp.t += dt; var k = rp.t / 1.6;
+    rp.m.scale.setScalar(0.3 + k * 3); rp.m.material.opacity = 0.7 * (1 - k);
+    if (k >= 1) { scene.remove(rp.m); rp.m.material.dispose(); ripples.splice(i, 1); }
+  }
+}
+function splash(p) {
+  for (var k = 0; k < 3; k++) (function (k) { setTimeout(function () {
+    var m = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.position.set(p.x, 0.37, p.z); scene.add(m); ripples.push({ m: m, t: 0 });
+  }, k * 220); })(k);
+  for (k = 0; k < 10; k++) emitG(TEX.ghost, new THREE.Vector3(p.x, 0.4, p.z), new THREE.Vector3(rnd(1.2), 1.2 + Math.random(), rnd(1.2)), 0.8, 0.08, 6);
+  try { var ac = burnAC(); if (ac && S.voice) { var t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noiseBuf; var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; var g = ac.createGain(); g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t, Math.random()); src.stop(t + 0.5); } } catch (e) {}
+}
+var pondCel = 0;
+function pondSuccess(wish) {
+  pondCel = 4.5; S.pondWins += 1;
+  S.codex.unshift({ d: today(), w: wish || '許願池', o: 'pond', t: '錢幣落進神燈，願望可達成。' }); save();
+  sfxFanfare(false); haptic(40);
+  try { var ac = burnAC(); if (ac) { var t = ac.currentTime; [1568, 2093].forEach(function (fq, i) { var o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = fq; g.gain.setValueAtTime(0.18, t + i * 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.6); o.connect(g); g.connect(ac.destination); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 0.7); }); } } catch (e) {}
+  say('叮咚！錢幣落進了神燈。你的願望「' + (wish || '') + '」可以達成。', '許願池', false, true);
+  pondWish = ''; mode = 'pond'; pondPanel();
+}
+function pondMiss(wish, msg) {
+  S.codex.unshift({ d: today(), w: wish || '許願池', o: 'sink', t: msg }); save();
+  say(msg + '再試一次吧。', '許願池');
+  mode = 'pond'; pondPanel();
+}
+function updatePond(dt, t) {
+  pondCel = Math.max(0, pondCel - dt);
+  var amp = Math.min(1, pondCel / 1.2);
+  pondGold.emissiveIntensity = 0.12 + Math.sin(t * 2) * 0.04 + amp * 0.8;
+  pondLamp.userData.glowIn.material.opacity = 0.45 + Math.sin(t * 3) * 0.15 + amp * 0.5;
+  pondBeam.visible = amp > 0.01; pondBeam.material.opacity = amp * 0.85;
+  if (pondBeam.visible) { var m = pondMouth(); pondBeam.position.set(m.x, m.y + 3, m.z); pondBeam.rotation.y += dt * 2; if (Math.random() < 0.6) emit(CTEX.star, m, new THREE.Vector3(rnd(1.4), 1 + Math.random(), rnd(1.4)), 2, 0.14, false); }
+  pondLamp.position.y = 0.62 + Math.sin(t * 1.4) * 0.015 + amp * 0.25;
+  pondLamp.rotation.y = -0.6 + (pondCel > 0 ? (4.5 - pondCel) * 3 : 0);
+  pond.userData.water.material.emissiveIntensity = 0.35 + Math.sin(t * 1.2) * 0.05 + amp * 0.5;
+  updateCoins(dt); updateBullets(dt);
+  if (camTo === CAM.hunt || camTo === CAM.pond) updateHunt(dt);
+}
+
 /* ================= 鏡頭 ================= */
 var CAM = {
   lamp:    { p: new THREE.Vector3(0.4, 2.3, 5.6), l: new THREE.Vector3(0.4, 1.2, 0) },
   genie:   { p: new THREE.Vector3(0.6, 2.3, 7.4), l: new THREE.Vector3(0.6, 1.45, 0) },
   furnace: { p: new THREE.Vector3(TEMPLE_X, 2.0, 6.0), l: new THREE.Vector3(TEMPLE_X, 1.45, 0) },
+  pond: { p: new THREE.Vector3(POND_X, 4.6, 8.4), l: new THREE.Vector3(POND_X, 0.5, 0) },
+  hunt: { p: new THREE.Vector3(POND_X, 3.0, 0.8), l: new THREE.Vector3(POND_X + 0.1, 3.5, -6.4) },
   celebrate: { p: new THREE.Vector3(0.3, 3.3, 8.2), l: new THREE.Vector3(0.1, 1.5, 0) },
   furnaceClose: { p: new THREE.Vector3(TEMPLE_X + 0.3, 1.3, 2.35), l: new THREE.Vector3(TEMPLE_X, 0.98, -0.1) },
   water:   { p: new THREE.Vector3(WATER_X + 1.2, 2.6, 7.6), l: new THREE.Vector3(WATER_X, 1.9, -0.4) }
@@ -1098,10 +1365,12 @@ cv.addEventListener('pointerdown', function (e) {
   if (!pts[e.pointerId]) nPts++;
   pts[e.pointerId] = { x: e.clientX, y: e.clientY };
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-  if (nPts >= 2) { pinch = { d: ptDist(), z: zoomTarget }; pinchLock = true; pointerDown = false; waterDrag = false; bSwipe = null; stackDrag = false; return; }
+  if (nPts >= 2) { pinch = { d: ptDist(), z: zoomTarget }; pinchLock = true; pointerDown = false; waterDrag = false; bSwipe = null; stackDrag = false; toss = null; if (tossMarker) tossMarker.visible = false; return; }
   if (pinchLock) return;
   pointerDown = true; lastX = e.clientX; lastY = e.clientY;
   if (mode === 'water') { waterDrag = true; waterAng = null; }
+  if (mode === 'pond' && pondWish) { toss = { x0: e.clientX, y0: e.clientY }; }
+  if (mode === 'hunt') { toss = { x0: e.clientX, y0: e.clientY, hunt: true }; }
   if (mode === 'burning') { if (nearStack(e.clientX, e.clientY)) { stackDrag = true; burnSnd('rustle'); } else bSwipeStart(e.clientX, e.clientY); }
 });
 cv.addEventListener('pointermove', function (e) {
@@ -1109,6 +1378,7 @@ cv.addEventListener('pointermove', function (e) {
   if (pinch && nPts >= 2) { setZoom(pinch.z * pinch.d / ptDist()); return; }
   if (!pointerDown || pinchLock) return;
   if (stackDrag) { moveStack(e.clientX, e.clientY); return; }
+  if (toss && !toss.hunt) { tossPreview(e.clientX - toss.x0, e.clientY - toss.y0); return; }
   var dx = e.clientX - lastX, dy = e.clientY - lastY, d = Math.sqrt(dx * dx + dy * dy);
   lastX = e.clientX; lastY = e.clientY;
   if (mode === 'rub' && hit(lamp, e.clientX, e.clientY)) {
@@ -1135,6 +1405,12 @@ function up(e) {
   if (pts[e.pointerId]) { delete pts[e.pointerId]; nPts--; }
   if (nPts < 2) pinch = null;
   if (nPts <= 0) { nPts = 0; pinchLock = false; }
+  if (toss) {
+    var tdx = e.clientX - toss.x0, tdy = e.clientY - toss.y0;
+    if (toss.hunt) { if (!pinchLock && tdx * tdx + tdy * tdy < 15 * 15) shoot(e.clientX, e.clientY); }
+    else if (tdy < -40 && !pinchLock) tossCoin(tdx, tdy); else if (tossMarker) tossMarker.visible = false;
+    toss = null;
+  }
   if (stackDrag) { stackDrag = false; }
   else if (bSwipe && !pinchLock && mode === 'burning') bSwipeEnd(e.clientX, e.clientY);
   bSwipe = null; pointerDown = false; waterDrag = false;
@@ -1353,7 +1629,7 @@ function placeZoom() {
 }
 setInterval(placeZoom, 600);
 function tabsHtml() {
-  var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['deeds', '善行'], ['codex', '圖鑑']];
+  var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['pond', '許願池'], ['deeds', '善行'], ['codex', '圖鑑']];
   var h = '<div class="tabs">';
   for (var i = 0; i < t.length; i++) h += '<button class="tab' + (tab === t[i][0] ? ' on' : '') + '" data-tab="' + t[i][0] + '">' + t[i][1] + '</button>';
   return h + '</div>';
@@ -1373,10 +1649,11 @@ $('btnVoice').addEventListener('click', function () {
 });
 
 function switchTab(t) {
-  tab = t;
+  tab = t; gunShow(false);
   if (t === 'wish') { if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else if (genieShown > 0.5) showGenie(true); else showRub(); camGo(genieShown > 0.5 ? 'genie' : 'lamp'); }
   else if (t === 'water') showWater();
   else if (t === 'temple') showTemple();
+  else if (t === 'pond') showPond();
   else if (t === 'deeds') { mode = 'deeds'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showDeeds(); }
   else if (t === 'codex') { mode = 'codex'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showCodex(); }
 }
@@ -1851,13 +2128,39 @@ function startEnding() {
   }, lines.length * 4200 + 600);
 }
 
+/* ---- 許願池 ---- */
+var pondWish = '';
+function showPond() {
+  mode = 'pond'; tab = 'pond'; camGo('pond'); hush(); gunShow(false); pondPanel();
+}
+function pondPanel() {
+  if (mode === 'hunt') { huntPanel(); return; }
+  var h = tabsHtml() + '<div class="stat" style="margin-top:0;text-align:center">許願幣 <b style="color:#f3c96b">' + S.wcoins + '</b> 枚・綠鬣蜥 ' + S.igu + ' / 5（每 5 隻換 1 枚）</div>';
+  if (mode === 'tossing') h += '<div class="hint">錢幣飛向池中…</div>';
+  else if (!pondWish) {
+    h += '<textarea id="pondIn" maxlength="40" style="margin-top:8px;min-height:48px" placeholder="先寫下願望，例如：全家平安健康"></textarea>' +
+      '<div class="row"><button class="btn" data-act="pondReady"' + (S.wcoins > 0 ? '' : ' disabled') + '>準備投幣</button><button class="btn ghost" data-act="goHunt">抓綠鬣蜥換幣</button></div>';
+  } else {
+    h += '<div class="hint">願望：「' + esc(pondWish) + '」<br>朝池中央的神燈<b>往上滑</b>投幣，落進燈口就能實現</div>' +
+      '<div class="row"><button class="btn ghost" data-act="pondReset">換個願望</button><button class="btn ghost" data-act="goHunt">抓綠鬣蜥換幣</button></div>';
+  }
+  render(h);
+}
+function showHunt() { mode = 'hunt'; tab = 'pond'; camGo('hunt'); hush(); huntPanel(); setTimeout(function () { gunShow(true); }, 50); }
+function huntPanel() {
+  render(tabsHtml() + '<div class="lore" style="background:rgba(40,110,50,.25)">綠鬣蜥是外來入侵種，從屏東一路擴散到雲林、台中，啃食農作物。<b>點樹上的綠鬣蜥開槍</b>，打下來掉進網子就算捕獲。</div>' +
+    '<div class="stat" style="text-align:center">這輪 ' + S.igu + ' / 5 隻・許願幣 ' + S.wcoins + ' 枚・累計捕獲 ' + S.iguTotal + ' 隻</div>' +
+    '<div class="row"><button class="btn ghost" data-act="backPond">回許願池投幣</button></div>');
+  gunShow(true);
+}
+
 /* ---- 圖鑑 ---- */
 function showCodex() {
   var h = tabsHtml() + '<div class="row" style="margin-top:0"><button class="btn ghost" data-act="story">聽精靈說故事</button><button class="btn ghost" data-act="goMem">記憶碎片（' + S.memories.length + '）</button></div><div class="list">';
   if (!S.codex.length) h += '<div class="hint">還沒有任何願望紀錄。</div>';
   for (var i = 0; i < S.codex.length; i++) {
     var c = S.codex[i];
-    var tg = c.o === 'twist' ? '<span class="tag twist">猴爪</span>' : c.o === 'merit' ? '<span class="tag merit">陰德</span>' : c.o === 'temple' ? '<span class="tag temple">金爐</span>' : '<span class="tag full">實現</span>' + (c.th ? '<span class="tag temple">已還願</span>' : '');
+    var tg = c.o === 'pond' ? '<span class="tag full">許願池・可達成</span>' : c.o === 'sink' ? '<span class="tag merit">沉入池底</span>' : c.o === 'twist' ? '<span class="tag twist">猴爪</span>' : c.o === 'merit' ? '<span class="tag merit">陰德</span>' : c.o === 'temple' ? '<span class="tag temple">金爐</span>' : '<span class="tag full">實現</span>' + (c.th ? '<span class="tag temple">已還願</span>' : '');
     if (c.forgot) { h += '<div class="entry" style="opacity:.45"><div class="t">' + c.d + '</div><div>（這段紀錄已化為記憶碎片，想不起來了）</div></div>'; continue; }
     h += '<div class="entry"><div class="t">' + c.d + '</div><div class="w">' + esc(c.w) + tg + '</div><div>' + esc(c.t) + '</div></div>';
   }
@@ -1925,6 +2228,10 @@ var ACT = {
   tBurn: function () { templeBurn(); },
   tBack: function () { showTemple(); },
   tWish: function () { switchTab('wish'); },
+  pondReady: function () { var v = ($('pondIn').value || '').replace(/^\s+|\s+$/g, ''); if (!v) { toast('先寫下願望'); return; } pondWish = v; pondPanel(); say('對準池中央那盞開著蓋的神燈，往上滑把錢幣拋過去。', '許願池'); },
+  pondReset: function () { pondWish = ''; pondPanel(); },
+  goHunt: function () { showHunt(); },
+  backPond: function () { gunShow(false); showPond(); },
   waitTime: function () {
     var q = quote;
     S.pending.push({ id: Date.now(), wish: q.wish, due: Date.now() + q.hours * 3600e3, fulfill: q.fulfill, twist: q.twist });
@@ -2035,6 +2342,7 @@ function loop() {
   for (i = 0; i < candles.length; i++) candles[i].scale.setScalar(1 + Math.sin(elapsed * 9 + i * 2) * 0.15);
   waterGroup.userData.water.material.color.setHSL(0.58, 0.5, 0.2 + Math.sin(elapsed * 0.8) * 0.02);
 
+  updatePond(dt, elapsed);
   updateParticles(dt); updateFlyers(dt); updateBurners(dt); updateSouls(dt);
   fireAmbient((camTo === CAM.furnace || camTo === CAM.furnaceClose) && (mode === 'burning' || mode === 'temple' || mode === 'offer' || mode === 'result'), dt);
   renderer.render(scene, camera);
@@ -2078,7 +2386,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (dx, dy) { return tossLanding(dx, dy); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
