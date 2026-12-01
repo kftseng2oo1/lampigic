@@ -40,9 +40,10 @@ opacity:0;transition:opacity .35s;z-index:6}
 padding:12px 14px calc(env(safe-area-inset-bottom) + 12px);
 background:linear-gradient(180deg,rgba(18,12,42,0) 0,rgba(18,12,42,.92) 24px,rgba(18,12,42,.97));
 max-height:62vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.tabs{display:flex;gap:4px;margin-bottom:10px}
+.tabs{display:flex;gap:5px;margin-bottom:10px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
 .tab{flex:1;padding:8px 0;border-radius:10px;border:1px solid rgba(232,193,106,.3);
-background:rgba(255,255,255,.04);color:#e9dcbc;font-size:calc(12px * min(var(--fs, 1), 1.2));white-space:nowrap;padding-left:0;padding-right:0}
+background:rgba(255,255,255,.04);color:#e9dcbc;font-size:calc(13px * min(var(--fs, 1), 1.2));white-space:nowrap;flex:0 0 auto;min-width:58px;padding-left:10px;padding-right:10px}
 .tab.on{background:#e8c16a;color:#2a1a40;font-weight:600;border-color:#e8c16a}
 .hint{text-align:center;font-size:calc(15px * var(--fs, 1));color:#e9dcbc;margin:6px 0 10px}
 .meter{height:10px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;margin:0 auto 6px;max-width:420px}
@@ -144,7 +145,7 @@ function freshSave() {
     merit: 0, mood: 5, day: '', wishesToday: 0, waterToday: 0,
     deeds: [], codex: [], giftDay: '', voice: true,
     memories: [], pending: [], memDay: '', endings: 0,
-    wcoins: 3, igu: 0, iguTotal: 0, pondWins: 0, coinGift3: 1, pondMiss: 0
+    wcoins: 3, igu: 0, iguTotal: 0, pondWins: 0, coinGift3: 1, pondMiss: 0, fishN: 0, fishTotal: 0, skyN: 0
   };
 }
 var S;
@@ -1517,6 +1518,306 @@ function updatePond(dt, t) {
   if (camTo === CAM.hunt) updateHunt(dt);
 }
 
+/* ================= 擲筊：一對紅漆新月形筊杯 ================= */
+function makePoe() {
+  var g = new THREE.Group();
+  var hemi = new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), cap = new THREE.CircleGeometry(1, 28);
+  cap.rotateX(Math.PI / 2);   // 平面朝下
+  [hemi, cap].forEach(function (geo) {   // 兩端翹起成新月形
+    var a = geo.attributes.position;
+    for (var i = 0; i < a.count; i++) { var x = a.getX(i); a.setY(i, a.getY(i) + 0.55 * x * x); }
+    geo.computeVertexNormals();
+  });
+  g.add(new THREE.Mesh(hemi, new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.35, metalness: 0.1 })));   // 凸面：紅漆
+  g.add(new THREE.Mesh(cap, new THREE.MeshStandardMaterial({ color: 0xd9a466, roughness: 0.6, side: THREE.DoubleSide })));   // 平面：木色
+  g.scale.set(0.17, 0.07, 0.08);
+  return g;
+}
+var poes = [makePoe(), makePoe()];
+poes.forEach(function (o) { o.visible = false; scene.add(o); });
+var POE = null;   // { t, res:[flatUp,flatUp], from, to[] }
+function throwPoe(done) {
+  var r = Math.random(), res = r < 0.5 ? (Math.random() < 0.5 ? [true, false] : [false, true]) : r < 0.75 ? [true, true] : [false, false];
+  POE = { t: 0, res: res, done: done, from: new THREE.Vector3(0.3, 1.7, 3.3),
+    to: [new THREE.Vector3(-0.3 + rnd(0.2), 0, 1.6 + rnd(0.2)), new THREE.Vector3(0.45 + rnd(0.2), 0, 1.45 + rnd(0.2))],
+    spin: [new THREE.Vector3(9 + Math.random() * 5, 3, 6), new THREE.Vector3(11 + Math.random() * 4, -4, 5)], clack: 0 };
+  poes.forEach(function (o) { o.visible = true; });
+  camGo('poe'); haptic(15); burnSnd('rustle');
+}
+function sfxClack() {
+  try {
+    var ac = burnAC(); if (!ac || !S.voice) return; var t = ac.currentTime;
+    var o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(700 + Math.random() * 300, t); o.frequency.exponentialRampToValueAtTime(260, t + 0.05);
+    g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.1);
+    var src = ac.createBufferSource(); src.buffer = noiseBuf; var f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; var g2 = ac.createGain();
+    g2.gain.setValueAtTime(0.25, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.04); src.connect(f); f.connect(g2); g2.connect(ac.destination); src.start(t, Math.random()); src.stop(t + 0.05);
+  } catch (e) {}
+}
+function updatePoe(dt) {
+  if (!POE) return;
+  POE.t += dt; var T = POE.t;
+  for (var i = 0; i < 2; i++) {
+    var o = poes[i], to = POE.to[i], flat = POE.res[i], restY = flat ? 0.085 : 0.025, t = Math.max(0, T - i * 0.08);
+    if (t < 0.7) {   // 拋物線飛出、翻轉
+      var k = t / 0.7; o.position.lerpVectors(POE.from, to, k); o.position.y = POE.from.y * (1 - k) + restY * k + Math.sin(k * Math.PI) * 0.9;
+      o.rotation.set(POE.spin[i].x * t, POE.spin[i].y * t, POE.spin[i].z * t);
+    } else if (t < 1.15) {   // 彈一下
+      var k2 = (t - 0.7) / 0.45; o.position.set(to.x + k2 * 0.12 * (i ? 1 : -1), restY + Math.sin(k2 * Math.PI) * 0.18, to.z + k2 * 0.08);
+      o.rotation.x += dt * 14; o.rotation.z += dt * 6;
+    } else {   // 晃動後定住：平面朝上或凸面朝上
+      var k3 = Math.min(1, (t - 1.15) / 0.35), target = flat ? Math.PI : 0;
+      var rx = o.rotation.x % (Math.PI * 2); o.rotation.x = rx + (target - rx) * k3 + Math.sin(t * 30) * 0.15 * (1 - k3);
+      o.rotation.z *= (1 - k3); o.position.y = restY;
+    }
+    if ((t > 0.7 && POE.clack === i * 3) || (t > 1.15 && POE.clack === i * 3 + 1) || (t > 1.45 && POE.clack === i * 3 + 2)) { POE.clack++; sfxClack(); haptic(6); }
+  }
+  if (T > 1.9 && !POE.fired) { POE.fired = true; var res = POE.res, d = POE.done; setTimeout(function () { d(res[0] !== res[1] ? 'holy' : res[0] ? 'laugh' : 'yin'); }, 200); }
+}
+function hidePoe() { POE = null; poes.forEach(function (o) { o.visible = false; }); }
+
+/* ================= 放天燈（平溪風） ================= */
+var SKY_X = -26;
+var skyG = new THREE.Group(); scene.add(skyG);
+(function () {
+  var hill = new THREE.Mesh(new THREE.CircleGeometry(9, 40), new THREE.MeshStandardMaterial({ color: 0x24402a, roughness: 1 }));
+  hill.rotation.x = -Math.PI / 2; hill.position.set(SKY_X, 0.02, -1); skyG.add(hill);
+  var mtn = new THREE.MeshStandardMaterial({ color: 0x18142e, roughness: 1 });
+  [[-6, 4.5], [-1.5, 6], [3.5, 5], [7.5, 4]].forEach(function (q) { var m = new THREE.Mesh(new THREE.ConeGeometry(4 + Math.random() * 2, q[1], 7), mtn); m.position.set(SKY_X + q[0], q[1] / 2 - 0.2, -13); skyG.add(m); });
+  var rail = new THREE.MeshStandardMaterial({ color: 0x6a6a72, metalness: 0.6, roughness: 0.4 }), wood = new THREE.MeshStandardMaterial({ color: 0x4a3020 });
+  [-0.35, 0.35].forEach(function (z) { var r = new THREE.Mesh(new THREE.BoxGeometry(16, 0.06, 0.06), rail); r.position.set(SKY_X, 0.1, 2.2 + z); skyG.add(r); });   // 平溪線鐵軌
+  for (var i = 0; i < 26; i++) { var sl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 1.0), wood); sl.position.set(SKY_X - 7.8 + i * 0.62, 0.05, 2.2); skyG.add(sl); }
+})();
+var skyAmb = [];   // 遠方其他人放的天燈
+for (var sa = 0; sa < 14; sa++) {
+  var sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.fire, color: 0xffc070, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  sp2.position.set(SKY_X + rnd(24), 3 + Math.random() * 16, -8 - Math.random() * 10); sp2.scale.setScalar(0.35 + Math.random() * 0.3); scene.add(sp2); skyAmb.push(sp2);
+}
+var SKY_COLS = ['#d62828', '#f2c230', '#f4efe6', '#f08a24'];
+var lanTex = null, lanMat = null;
+function makeLanternTex(texts) {
+  return canvasTex(1024, 512, function (x, w, h) {
+    for (var i = 0; i < 4; i++) {
+      var x0 = i * 256, j = (i + 1) % 4;   // 讓第 1 面朝向鏡頭
+      x.fillStyle = SKY_COLS[j]; x.fillRect(x0, 0, 256, h);
+      for (var k = 0; k < 120; k++) { x.fillStyle = 'rgba(0,0,0,.04)'; x.fillRect(x0 + Math.random() * 256, Math.random() * h, 2, 6); }
+      x.strokeStyle = 'rgba(60,30,10,.35)'; x.lineWidth = 3; x.strokeRect(x0 + 4, 4, 248, h - 8);
+      var t = (texts[j] || '').slice(0, 7), fs = t.length > 5 ? 52 : 62;
+      x.fillStyle = j === 0 ? '#1a0a00' : '#2a1206'; x.font = '900 ' + fs + 'px "Kaiti TC","BiauKai","STKaiti",serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (var c = 0; c < t.length; c++) x.fillText(t[c], x0 + 128, h / 2 + (c - (t.length - 1) / 2) * (fs + 6));
+    }
+  });
+}
+var lantern = new THREE.Group(), lanFire, lanLight;
+(function () {
+  lanMat = new THREE.MeshStandardMaterial({ map: makeLanternTex(['平安', '健康', '財運', '闔家歡樂']), side: THREE.DoubleSide, roughness: 0.9, emissive: 0xffffff, emissiveIntensity: 0.05 });
+  lanMat.emissiveMap = lanMat.map;
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 1.2, 4, 1, true), lanMat); body.rotation.y = Math.PI / 4; body.position.y = 0.6; lantern.add(body);
+  var top = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.18, 4), lanMat); top.rotation.y = Math.PI / 4; top.position.y = 1.29; lantern.add(top);
+  var hoop = new THREE.Mesh(new THREE.TorusGeometry(0.36 * Math.SQRT1_2 * 1.42, 0.012, 6, 4), new THREE.MeshStandardMaterial({ color: 0x8a6a3a })); hoop.rotation.set(Math.PI / 2, 0, Math.PI / 4); hoop.position.y = 0.01; lantern.add(hoop);
+  var bundle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: 0xe0b040 })); bundle.position.y = 0.04; lantern.add(bundle);   // 底部的金紙
+  lanFire = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.fire, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })); lanFire.position.y = 0.14; lanFire.scale.setScalar(0.4); lantern.add(lanFire);
+  lanLight = new THREE.PointLight(0xff9a3a, 0, 5); lanLight.position.y = 0.5; lantern.add(lanLight);
+})();
+lantern.position.set(SKY_X, 0.02, 0); lantern.scale.setScalar(1); scene.add(lantern);
+var LAN_S = 1.3;
+var SKY = { state: 'idle', heat: 0, vy: 0, t: 0, outcome: null };
+function updateSky(dt, t) {
+  for (var i = 0; i < skyAmb.length; i++) { var a = skyAmb[i]; a.position.y += dt * 0.25; a.position.x += Math.sin(t * 0.3 + i) * dt * 0.1; if (a.position.y > 22) a.position.y = 3; a.material.opacity = 0.6 + Math.sin(t * 3 + i) * 0.25; }
+  var S2 = SKY;
+  if (S2.state === 'heat') {
+    if (skyHolding) { S2.heat += dt * 0.32; if (S2.heat >= 1.15) { skyHolding = false; releaseLantern(); } }
+    else S2.heat = Math.max(0, S2.heat - dt * 0.05);
+    lantern.scale.set(LAN_S * (1 + S2.heat * 0.05), LAN_S * (1 + S2.heat * 0.07), LAN_S * (1 + S2.heat * 0.05));
+    var hb = $('heatBar'); if (hb) hb.style.width = Math.min(100, S2.heat / 1.15 * 100) + '%';
+  }
+  var glow = S2.state === 'idle' ? 0 : Math.min(1, S2.heat);
+  lanFire.material.opacity = S2.state === 'idle' || S2.state === 'done' && S2.outcome === 'fall' ? 0 : 0.6 + Math.random() * 0.3;
+  lanFire.scale.setScalar(0.3 + glow * 0.25 + Math.random() * 0.05);
+  lanLight.intensity = glow * 1.6; lanMat.emissiveIntensity = 0.05 + glow * 0.55;
+  if (S2.state === 'fly') {
+    S2.t += dt;
+    lantern.position.y += S2.vy * dt; lantern.position.x = SKY_X + Math.sin(S2.t * 0.6) * 0.5 * Math.min(1, S2.t / 3);
+    lantern.rotation.y += dt * 0.15; lantern.rotation.z = Math.sin(S2.t * 1.1) * 0.06;
+    if (S2.outcome === 'weak') { S2.vy -= dt * 0.55; if (lantern.position.y <= 0.02 && S2.t > 1) { lantern.position.y = 0.02; S2.state = 'done'; S2.heat = 0; skyLanded(); } }
+    else if (S2.outcome === 'burn') { if (S2.t > 2.6) { S2.vy -= dt * 2.5; if (Math.random() < 0.6) emit(TEX.fire, lantern.position.clone().add(new THREE.Vector3(rnd(0.4), 0.8, 0)), new THREE.Vector3(rnd(0.4), 0.6, 0), 0.7, 0.4); }
+      if (lantern.position.y <= 0.02 && S2.t > 2.6) { lantern.position.y = 0.02; S2.state = 'done'; S2.heat = 0; skyLanded(); } }
+    else { S2.vy = Math.min(1.6, S2.vy + dt * 0.3); if (S2.t > 9 && S2.state === 'fly') { S2.state = 'done'; skyLanded(); } }
+    if (S2.outcome === 'good' || S2.t < 3) { CAM.skyUp.l.copy(lantern.position).add(new THREE.Vector3(0, 0.6, 0)); CAM.skyUp.p.set(SKY_X + 0.6, 1.5 + Math.min(lantern.position.y * 0.55, 8), 5.4 + Math.min(lantern.position.y * 0.15, 2)); }
+  }
+}
+var skyHolding = false;
+function releaseLantern() {
+  if (SKY.state !== 'heat') return;
+  var h = SKY.heat;
+  SKY.outcome = h < 0.7 ? 'weak' : h <= 1.0 ? 'good' : 'burn';
+  SKY.state = 'fly'; SKY.t = 0; SKY.vy = SKY.outcome === 'weak' ? 0.8 + h : 0.7;
+  CAM.skyUp = { p: CAM.sky.p.clone(), l: CAM.sky.l.clone() }; camGo('skyUp');
+  burnSnd('whoosh'); haptic(25);
+  if (SKY.outcome === 'good') { sfxFanfare(false); say('天燈冉冉升起，帶著你的願望飛向天際。', '天燈'); }
+  else if (SKY.outcome === 'weak') say('熱氣不夠……天燈飄不高。', '天燈');
+  else say('加熱太久，燈紙燒到了！', '天燈');
+  skyPanel();
+}
+function skyLanded() {
+  var o = SKY.outcome, w = skyTexts.filter(function (x) { return x; }).join('、') || '天燈';
+  if (o === 'good') {
+    S.skyN += 1; S.codex.unshift({ d: today(), w: '天燈：' + w, o: 'full', t: '天燈飛上夜空，化成一顆星，願望上達天聽。' });
+    for (var i = 0; i < 40; i++) emit(CTEX.star, lantern.position.clone(), new THREE.Vector3(rnd(2), rnd(2), rnd(2)), 2, 0.18, false);
+    say('天燈飛到看不見了，化成夜空裡的一顆星。願望已經上達天聽。', '天燈');
+  } else if (o === 'burn') {
+    S.codex.unshift({ d: today(), w: '天燈：' + w, o: 'twist', t: '加熱太久，燈紙燒破，天燈飄落。願望只實現了一半。' });
+    say('燈紙燒破，天燈飄落下來……願望只實現了一半。', '天燈');
+  } else say('天燈落回地上。再加熱久一點，等指針進綠色區再放開。', '天燈');
+  save(); skyPanel();
+}
+function resetLantern() {
+  lantern.visible = true; lantern.position.set(SKY_X, 0.02, 0); lantern.rotation.set(0, 0, 0); lantern.scale.setScalar(LAN_S);
+  SKY.state = 'idle'; SKY.heat = 0; SKY.outcome = null; camGo('sky');
+}
+var skyTexts = ['平安', '健康', '財運', '闔家歡樂'];
+
+/* ================= 夜市撈金魚 ================= */
+var FISH_X = -26, FISH_Z = 22, WATER_Y = 0.74;
+var fishG = new THREE.Group(); scene.add(fishG);
+var bulbs = [];
+(function () {
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 9), new THREE.MeshStandardMaterial({ color: 0x3a3438, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(FISH_X, 0.03, FISH_Z); fishG.add(floor);
+  var wood = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 });
+  var frame = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.62, 1.8), wood); frame.position.set(FISH_X, 0.31, FISH_Z); fishG.add(frame);
+  var tankIn = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 1.5), new THREE.MeshBasicMaterial({ color: 0x1a63c4 })); tankIn.position.set(FISH_X, 0.6, FISH_Z); fishG.add(tankIn);
+  var wallM = new THREE.MeshStandardMaterial({ color: 0x5fb0ff, transparent: true, opacity: 0.55 });
+  [[0, 0.76, [2.7, 0.3, 0.06]], [0, -0.76, [2.7, 0.3, 0.06]], [1.32, 0, [0.06, 0.3, 1.58]], [-1.32, 0, [0.06, 0.3, 1.58]]].forEach(function (q) {
+    var wm = new THREE.Mesh(new THREE.BoxGeometry(q[2][0], q[2][1], q[2][2]), wallM); wm.position.set(FISH_X + q[0], 0.76, FISH_Z + q[1]); fishG.add(wm);
+  });
+  var water = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), new THREE.MeshBasicMaterial({ color: 0x2d7fd8, transparent: true, opacity: 0.38, depthWrite: false }));
+  water.rotation.x = -Math.PI / 2; water.position.set(FISH_X, WATER_Y, FISH_Z); fishG.add(water);
+  var stripe = canvasTex(256, 64, function (x, w, h) { for (var i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#f4f0e6' : '#d62828'; x.fillRect(i * 16, 0, 16, h); } });
+  var canopy = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 2.6), new THREE.MeshStandardMaterial({ map: stripe })); canopy.position.set(FISH_X, 3.9, FISH_Z - 0.8); fishG.add(canopy);
+  var valance = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.3), new THREE.MeshStandardMaterial({ map: stripe, side: THREE.DoubleSide })); valance.position.set(FISH_X, 2.52, FISH_Z - 1.6); fishG.add(valance);
+  var pole = new THREE.MeshStandardMaterial({ color: 0x9a9aa2, metalness: 0.5 });
+  [[-1.7, -1.6], [1.7, -1.6]].forEach(function (q) { var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.9, 8), pole); pl.position.set(FISH_X + q[0], 1.95, FISH_Z + q[1]); fishG.add(pl); });
+  var sign = canvasTex(512, 128, function (x, w, h) { x.fillStyle = '#ffe14d'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d62828'; x.lineWidth = 10; x.strokeRect(5, 5, w - 10, h - 10); x.fillStyle = '#d62828'; x.font = '900 70px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('撈 金 魚', w / 2, h / 2 + 4); });
+  var sb = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.35 })); sb.position.set(FISH_X, 1.55, FISH_Z - 1.45); fishG.add(sb);
+  var cols = [0xff4d4d, 0xffd34d, 0x4dff88, 0x4dc3ff, 0xff7ad9];
+  for (var i = 0; i < 18; i++) {   // 一串彩色燈泡
+    var t = i / 17, bx = FISH_X - 1.7 + t * 3.4, by = 2.46 - Math.sin(t * Math.PI) * 0.18;
+    var bm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: cols[i % 5] })); bm.position.set(bx, by, FISH_Z - 1.5); fishG.add(bm); bulbs.push(bm);
+  }
+  var lamp1 = new THREE.PointLight(0xfff0c0, 0.6, 7); lamp1.position.set(FISH_X, 2.3, FISH_Z); fishG.add(lamp1);
+  var bowl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xaee0ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+  bowl.position.set(FISH_X + 1.75, 0.92, FISH_Z + 0.5); fishG.add(bowl);
+  var bowlStand = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.66, 12), wood); bowlStand.position.set(FISH_X + 1.75, 0.33, FISH_Z + 0.5); fishG.add(bowlStand);
+})();
+var BOWL = new THREE.Vector3(FISH_X + 1.75, 0.8, FISH_Z + 0.5);
+function makeFish() {
+  var g = new THREE.Group(), r = Math.random();
+  var col = r < 0.55 ? 0xff6a1a : r < 0.8 ? 0xff3030 : r < 0.92 ? 0xffffff : 0x222222;
+  var m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, emissive: col, emissiveIntensity: 0.15 });
+  var body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m); body.scale.set(0.075, 0.035, 0.032); g.add(body); g.scale.setScalar(1.25);
+  if (r >= 0.8 && r < 0.92) { var spot = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshStandardMaterial({ color: 0xff3a1a })); spot.scale.set(0.04, 0.03, 0.033); spot.position.x = 0.02; g.add(spot); }
+  var ts = new THREE.Shape(); ts.moveTo(0, 0); ts.lineTo(-0.07, 0.035); ts.lineTo(-0.055, 0); ts.lineTo(-0.07, -0.035); ts.lineTo(0, 0);
+  var tail = new THREE.Mesh(new THREE.ShapeGeometry(ts), new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+  var tg = new THREE.Group(); tg.position.x = -0.065; tg.add(tail); g.add(tg); g.userData.tail = tg;
+  return g;
+}
+var fishes = [], caughtFish = [];
+function spawnFish() {
+  var f = { m: makeFish(), tgt: new THREE.Vector3(), sp: 0.22 + Math.random() * 0.2, ph: Math.random() * 6, state: 'swim' };
+  f.m.position.set(FISH_X + rnd(2.2), WATER_Y - 0.05, FISH_Z + rnd(1.2)); newTarget(f); scene.add(f.m); fishes.push(f);
+}
+function newTarget(f) { f.tgt.set(FISH_X + rnd(2.3), WATER_Y - 0.04 - Math.random() * 0.06, FISH_Z + rnd(1.25)); }
+var NET = { m: null, paper: null, down: false, dur: 100, broken: false, pos: new THREE.Vector3(FISH_X, 1.1, FISH_Z + 0.4), target: new THREE.Vector3(FISH_X, 1.1, FISH_Z + 0.4), last: null };
+(function () {
+  var g = new THREE.Group();
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xff4d6d, roughness: 0.4 })); ring.rotation.x = Math.PI / 2; g.add(ring);
+  var handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), new THREE.MeshStandardMaterial({ color: 0xff4d6d })); handle.rotation.z = Math.PI / 2; handle.position.x = 0.32; g.add(handle);
+  var paperTex = canvasTex(128, 128, function (x, w, h) { x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.arc(64, 64, 62, 0, 7); x.fill(); for (var i = 0; i < 200; i++) { x.fillStyle = 'rgba(220,220,220,.5)'; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } });
+  NET.paper = new THREE.Mesh(new THREE.CircleGeometry(0.148, 32), new THREE.MeshBasicMaterial({ map: paperTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  NET.paper.rotation.x = -Math.PI / 2; g.add(NET.paper);
+  NET.m = g; g.position.copy(NET.pos); scene.add(g);
+})();
+var fishPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y), fishHit = new THREE.Vector3();
+function netAt(x, y) {
+  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
+  if (!ray.ray.intersectPlane(fishPlane, fishHit)) return null;
+  fishHit.x = clamp(fishHit.x, FISH_X - 1.15, FISH_X + 1.15); fishHit.z = clamp(fishHit.z, FISH_Z - 0.62, FISH_Z + 0.62);
+  return fishHit.clone();
+}
+function netDown(x, y) {
+  if (NET.broken) { toast('紙網破了，先換一支新的'); return; }
+  var p = netAt(x, y); if (!p) return;
+  NET.down = true; NET.target.set(p.x, WATER_Y - 0.06, p.z); NET.last = p; addRipple(p.x, WATER_Y + 0.005, p.z, 0.6); sfxSplash(0.15);
+}
+function netMove(x, y) {
+  if (!NET.down) return;
+  var p = netAt(x, y); if (!p) return;
+  var d = NET.last ? p.distanceTo(NET.last) : 0; NET.last = p;
+  NET.dur -= d * 55;   // 在水裡動得越快，紙越容易破
+  NET.target.set(p.x, WATER_Y - 0.06, p.z);
+  if (d > 0.04 && Math.random() < 0.3) addRipple(p.x, WATER_Y + 0.005, p.z, 0.4);
+  if (NET.dur <= 0) tearNet();
+}
+function netUp() {
+  if (!NET.down) return;
+  NET.down = false;
+  var got = 0;
+  for (var i = fishes.length - 1; i >= 0 && got < 2; i--) {
+    var f = fishes[i]; if (f.state !== 'swim') continue;
+    var dx = f.m.position.x - NET.pos.x, dz = f.m.position.z - NET.pos.z;
+    if (dx * dx + dz * dz < 0.13 * 0.13 && NET.pos.y < WATER_Y) {
+      if (NET.dur - 18 <= 0) { tearNet(); break; }
+      NET.dur -= 18; got++; f.state = 'caught'; f.t = 0; f.from = f.m.position.clone();
+    }
+  }
+  NET.target.y = 1.1;
+  sfxSplash(0.25); addRipple(NET.pos.x, WATER_Y + 0.005, NET.pos.z, 0.8);
+  if (got) haptic(25);
+  fishPanel();
+}
+function tearNet() {
+  NET.broken = true; NET.down = false; NET.dur = 0; NET.paper.visible = false; NET.target.y = 1.1;
+  haptic([30, 30, 30]); floatText('紙網破了！'); burnSnd('rustle'); fishPanel();
+}
+function newNet() { NET.broken = false; NET.dur = 100; NET.paper.visible = true; NET.paper.material.opacity = 1; fishPanel(); }
+function addRipple(x, y, z, sz) {
+  var m = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.08, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.scale.setScalar(sz || 1); scene.add(m); ripples.push({ m: m, t: 0 });
+}
+function sfxSplash(v) {
+  try { var ac = burnAC(); if (!ac || !S.voice) return; var t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noiseBuf; var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1200; var g = ac.createGain(); g.gain.setValueAtTime(v || 0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t, Math.random()); src.stop(t + 0.32); } catch (e) {}
+}
+function updateFish(dt, t) {
+  if (!fishes.length) for (var n = 0; n < 9; n++) spawnFish();
+  NET.pos.lerp(NET.target, Math.min(1, dt * 12)); NET.m.position.copy(NET.pos);
+  if (NET.down) { NET.dur -= dt * 2.5; if (NET.dur <= 0) tearNet(); }
+  NET.paper.material.opacity = 0.35 + 0.65 * Math.max(0, NET.dur) / 100;
+  var bar = $('netBar'); if (bar) { bar.style.width = Math.max(0, NET.dur) + '%'; bar.style.background = NET.dur > 50 ? '#7dffb0' : NET.dur > 25 ? '#ffd34d' : '#ff5a3a'; }
+  for (var i = fishes.length - 1; i >= 0; i--) {
+    var f = fishes[i], m = f.m;
+    if (f.state === 'swim') {
+      var d = f.tgt.clone().sub(m.position);
+      if (d.length() < 0.06 || Math.random() < dt * 0.2) newTarget(f);
+      var near = NET.down && Math.hypot(NET.pos.x - m.position.x, NET.pos.z - m.position.z) < 0.35;
+      var sp = f.sp * (near && NET.last ? 1.8 : 1);
+      d.normalize(); m.position.addScaledVector(d, sp * dt);
+      var ang = Math.atan2(-d.z, d.x); m.rotation.y += ((ang - m.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 6);
+      m.userData.tail.rotation.y = Math.sin(t * 12 + f.ph) * 0.5;
+    } else if (f.state === 'caught') {   // 撈起的魚飛進碗裡
+      f.t += dt / 0.8; var k = Math.min(1, f.t);
+      m.position.lerpVectors(f.from, BOWL, k); m.position.y += Math.sin(k * Math.PI) * 0.45; m.rotation.z += dt * 10; m.userData.tail.rotation.y = Math.sin(t * 30) * 0.8;
+      if (k >= 1) { fishes.splice(i, 1); f.state = 'bowl'; caughtFish.push(f); m.rotation.z = 0; m.position.set(BOWL.x + rnd(0.2), BOWL.y + 0.05, BOWL.z + rnd(0.2)); if (caughtFish.length > 8) scene.remove(caughtFish.shift().m); fishCaught(); setTimeout(spawnFish, 1200); }
+    }
+  }
+  for (i = 0; i < caughtFish.length; i++) { var c = caughtFish[i].m; c.rotation.y += dt * (0.6 + i * 0.1); c.userData.tail.rotation.y = Math.sin(t * 10 + i) * 0.4; }
+  for (i = 0; i < bulbs.length; i++) bulbs[i].visible = Math.sin(t * 3 + i * 0.9) > -0.6;
+}
+function fishCaught() {
+  S.fishN += 1; S.fishTotal += 1; floatText('撈到 +1'); celTink();
+  if (S.fishN >= 3) { S.fishN -= 3; S.wcoins += 1; updateCoinRow(); setTimeout(function () { floatText('換得許願幣 1 枚'); sfxFanfare(false); }, 500); }
+  save(); fishPanel();
+}
+
 /* ================= 鏡頭 ================= */
 var CAM = {
   lamp:    { p: new THREE.Vector3(0.4, 2.3, 5.6), l: new THREE.Vector3(0.4, 1.2, 0) },
@@ -1524,6 +1825,10 @@ var CAM = {
   furnace: { p: new THREE.Vector3(TEMPLE_X, 2.0, 6.0), l: new THREE.Vector3(TEMPLE_X, 1.45, 0) },
   pond: { p: new THREE.Vector3(POND_X, 4.6, 8.4), l: new THREE.Vector3(POND_X, 0.5, 0) },
   hunt: { p: new THREE.Vector3(FOREST_X, 3.0, 0.8), l: new THREE.Vector3(FOREST_X + 0.1, 3.5, -6.4) },
+  poe: { p: new THREE.Vector3(0.2, 1.9, 4.4), l: new THREE.Vector3(0.1, 0.25, 1.3) },
+  sky: { p: new THREE.Vector3(SKY_X + 0.5, 1.6, 5.6), l: new THREE.Vector3(SKY_X, 1.3, 0) },
+  skyUp: { p: new THREE.Vector3(SKY_X + 0.6, 1.5, 5.4), l: new THREE.Vector3(SKY_X, 1.6, 0) },
+  fish: { p: new THREE.Vector3(FISH_X, 3.9, FISH_Z + 3.3), l: new THREE.Vector3(FISH_X, 0.8, FISH_Z - 0.3) },
   celebrate: { p: new THREE.Vector3(0.3, 3.3, 8.2), l: new THREE.Vector3(0.1, 1.5, 0) },
   furnaceClose: { p: new THREE.Vector3(TEMPLE_X + 0.3, 1.3, 2.35), l: new THREE.Vector3(TEMPLE_X, 0.98, -0.1) },
   water:   { p: new THREE.Vector3(WATER_X + 1.2, 2.6, 7.6), l: new THREE.Vector3(WATER_X, 1.9, -0.4) }
@@ -1583,12 +1888,15 @@ cv.addEventListener('pointerdown', function (e) {
   if (mode === 'water') { waterDrag = true; waterAng = null; }
   if (mode === 'pond') { toss = { x0: e.clientX, y0: e.clientY }; }
   if (mode === 'hunt') { toss = { x0: e.clientX, y0: e.clientY, hunt: true }; setAim(e.clientX, e.clientY - 70); }
+  if (mode === 'fish') netDown(e.clientX, e.clientY);
+  if (mode === 'skyHeat' && SKY.state === 'heat') { skyHolding = true; haptic(10); }
   if (mode === 'burning') { if (nearStack(e.clientX, e.clientY)) { stackDrag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false }; burnSnd('rustle'); } else bSwipeStart(e.clientX, e.clientY); }
 });
 cv.addEventListener('pointermove', function (e) {
   if (pts[e.pointerId]) { pts[e.pointerId].x = e.clientX; pts[e.pointerId].y = e.clientY; }
   if (pinch && nPts >= 2) { setZoom(pinch.z * pinch.d / ptDist()); return; }
   if (!pointerDown || pinchLock) return;
+  if (mode === 'fish') { netMove(e.clientX, e.clientY); return; }
   if (stackDrag) {   // 移動超過 12px 才算拖曳紙疊；否則視為點一下
     var mdx = e.clientX - stackDrag.x0, mdy = e.clientY - stackDrag.y0;
     if (!stackDrag.moved && mdx * mdx + mdy * mdy > 12 * 12) stackDrag.moved = true;
@@ -1620,6 +1928,8 @@ cv.addEventListener('pointermove', function (e) {
   }
 });
 function up(e) {
+  if (mode === 'fish') netUp();
+  if (skyHolding) { skyHolding = false; releaseLantern(); }
   if (pts[e.pointerId]) { delete pts[e.pointerId]; nPts--; }
   if (nPts < 2) pinch = null;
   if (nPts <= 0) { nPts = 0; pinchLock = false; }
@@ -1845,7 +2155,17 @@ var tab = 'wish';
 var quote = null, offer = null, busy = false;
 var waterReady = true;
 
-function render(html) { $('panel').innerHTML = html; placeZoom(); }
+var tabScroll = 0;
+function render(html) {
+  var old = document.querySelector('.tabs'); if (old) tabScroll = old.scrollLeft;
+  $('panel').innerHTML = html; placeZoom();
+  var tb = document.querySelector('.tabs'), on = tb && tb.querySelector('.tab.on');
+  if (tb) {   // 分頁列可左右滑動；目前分頁保持在可見範圍
+    tb.scrollLeft = tabScroll;
+    if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - tb.clientWidth / 2 + on.offsetWidth / 2;
+    tb.addEventListener('scroll', function () { tabScroll = tb.scrollLeft; });
+  }
+}
 /* 縮放鈕永遠貼在下方面板的上緣，不會被面板蓋住 */
 function placeZoom() {
   var pn = $('panel'), z = $('zoomCtl');
@@ -1854,7 +2174,7 @@ function placeZoom() {
 }
 setInterval(placeZoom, 600);
 function tabsHtml() {
-  var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['pond', '許願池'], ['hunt', '抓鬣蜥'], ['deeds', '善行'], ['codex', '圖鑑']];
+  var t = [['wish', '許願'], ['temple', '金爐'], ['water', '牽水狀'], ['pond', '許願池'], ['hunt', '抓鬣蜥'], ['fish', '撈金魚'], ['sky', '天燈'], ['deeds', '善行'], ['codex', '圖鑑']];
   var h = '<div class="tabs">';
   for (var i = 0; i < t.length; i++) h += '<button class="tab' + (tab === t[i][0] ? ' on' : '') + '" data-tab="' + t[i][0] + '">' + t[i][1] + '</button>';
   return h + '</div>';
@@ -1874,12 +2194,14 @@ $('btnVoice').addEventListener('click', function () {
 });
 
 function switchTab(t) {
-  tab = t; gunShow(false);
+  tab = t; gunShow(false); if (t !== 'wish') hidePoe();
   if (t === 'wish') { if (S.wishesToday >= WISHES_PER_DAY) showSleep(); else if (genieShown > 0.5) showGenie(true); else showRub(); camGo(genieShown > 0.5 ? 'genie' : 'lamp'); }
   else if (t === 'water') showWater();
   else if (t === 'temple') showTemple();
   else if (t === 'pond') showPond();
   else if (t === 'hunt') showHunt();
+  else if (t === 'fish') showFish();
+  else if (t === 'sky') showSky();
   else if (t === 'deeds') { mode = 'deeds'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showDeeds(); }
   else if (t === 'codex') { mode = 'codex'; camGo(genieShown > 0.5 ? 'genie' : 'lamp'); showCodex(); }
 }
@@ -2354,6 +2676,79 @@ function startEnding() {
   }, lines.length * 4200 + 600);
 }
 
+/* ---- 擲筊問精靈 ---- */
+var poeWish = '', poeTries = 0;
+function startPoeRound() {
+  if (busy) return;
+  busy = true; poeTries++; mode = 'poe';
+  render('<div class="hint">擲筊問精靈：「' + esc(poeWish) + '」可以嗎？</div>');
+  say('擲筊問問看，看我肯不肯。', '精靈');
+  throwPoe(function (r) {
+    busy = false;
+    if (r === 'holy') {
+      say('聖筊！一正一反，精靈點頭了。看在神明同意的份上，開價打八折。', '精靈', false, true);
+      render('<div class="quote" style="text-align:center"><div class="price">聖筊</div><div>一正一反，精靈同意，開價打八折。</div></div><div class="row"><button class="btn" data-act="poeGo">請精靈開價</button></div>');
+    } else if (r === 'laugh') {
+      say('笑筊！兩個平面都朝上……哈哈哈，你這願望讓我笑了。要再擲一次嗎？', '精靈', false, true);
+      render('<div class="quote" style="text-align:center"><div class="price">笑筊</div><div>兩面朝上，精靈在笑，意思還不明。</div></div><div class="row">' +
+        (poeTries < 3 ? '<button class="btn" data-act="poeAgain">再擲一次（' + poeTries + ' / 3）</button>' : '') + '<button class="btn ghost" data-act="poeSkip">直接許願（不打折）</button></div>');
+    } else {
+      say('陰筊。兩面都蓋著……精靈搖頭，這個願望不行。換一個吧。', '精靈', false, true);
+      render('<div class="quote" style="text-align:center"><div class="price">陰筊</div><div>兩面朝下，精靈不同意這個願望。</div></div><div class="row"><button class="btn" data-act="poeChange">換個願望</button></div>');
+    }
+  });
+}
+function priceWish(v, holy) {
+  busy = true; mode = 'genie';
+  render('<div class="hint">精靈正在掂量這個願望的分量…</div>');
+  say('嗯……讓我掂量掂量。', '精靈', false, true);
+  aiPrice(v).then(function (q) { return q; }, function () { return localPrice(v); }).then(function (q) {
+    q.wish = v; quote = q; busy = false;
+    if (holy) {   // 聖筊八折
+      q.amount = Math.max(1, Math.ceil(q.amount * 0.8)); q.hours = Math.max(1, Math.ceil(q.hours * 0.8)); q.meritNeed = Math.max(1, Math.ceil((q.meritNeed || 0) * 0.8)); q.poe = true;
+      say(q.speech + '（聖筊，打八折。）', '精靈', false, true);
+    } else say(q.speech, '精靈', false, true);
+    showQuote();
+  });
+}
+
+/* ---- 放天燈 ---- */
+function showSky() { mode = 'sky'; tab = 'sky'; hush(); if (SKY.state === 'done' || SKY.state === 'idle') resetLantern(); else camGo('sky'); skyPanel(); }
+function skyPanel() {
+  var h = tabsHtml();
+  if (SKY.state === 'idle') {
+    mode = 'sky';
+    h += '<div class="stat" style="margin-top:0;text-align:center">在天燈四面寫下願望（每面 7 字內），點火要燒 1 疊金紙</div><div class="papers" style="grid-template-columns:1fr 1fr">';
+    for (var i = 0; i < 4; i++) h += '<input id="sky' + i + '" maxlength="7" value="' + esc(skyTexts[i]) + '" style="width:100%;min-width:0;box-sizing:border-box;padding:8px;border-radius:10px;border:2px solid ' + SKY_COLS[i] + ';background:rgba(255,255,255,.06);color:#fff;font-size:16px;font-family:inherit;-webkit-user-select:text;user-select:text" placeholder="第 ' + (i + 1) + ' 面">';
+    h += '</div><div class="row"><button class="btn" data-act="skyWrite">寫好了，點火（燒 1 疊金紙）</button></div><div class="stat" style="text-align:center">已放天燈 ' + S.skyN + ' 盞</div>';
+  } else if (SKY.state === 'heat') {
+    mode = 'skyHeat';
+    h += '<div class="hint"><b>按住畫面</b>加熱天燈，指針進到綠色區再<b>放開</b></div>' +
+      '<div style="position:relative;height:18px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden;max-width:420px;margin:0 auto">' +
+      '<div style="position:absolute;left:' + (0.7 / 1.15 * 100) + '%;width:' + (0.3 / 1.15 * 100) + '%;top:0;bottom:0;background:rgba(80,220,120,.45)"></div>' +
+      '<div style="position:absolute;left:' + (1.0 / 1.15 * 100) + '%;right:0;top:0;bottom:0;background:rgba(255,80,60,.4)"></div>' +
+      '<i id="heatBar" style="position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd34d,#ff7a2a);opacity:.9"></i></div>' +
+      '<div class="stat" style="text-align:center">太早放：飄不高；綠色區：升空；太久：燈紙燒破</div>';
+  } else if (SKY.state === 'fly') {
+    h += '<div class="hint">天燈升空中…</div>';
+  } else {
+    h += '<div class="hint">' + (SKY.outcome === 'good' ? '天燈化成夜空中的一顆星。' : SKY.outcome === 'weak' ? '天燈落回地上，金紙還在燒，可以再試一次。' : '燈紙燒破了。') + '</div>' +
+      '<div class="row">' + (SKY.outcome === 'weak' ? '<button class="btn" data-act="skyRetry">再加熱一次</button>' : '') + '<button class="btn ' + (SKY.outcome === 'weak' ? 'ghost' : '') + '" data-act="skyNew">再放一盞</button></div>';
+  }
+  render(h);
+}
+function payPaper() { var order = ['fu', 'ge', 'shou', 'tian']; for (var i = 0; i < order.length; i++) if (S.papers[order[i]] > 0) { S.papers[order[i]] -= 1; save(); updateHud(); return PAPER[order[i]].name; } return null; }
+
+/* ---- 撈金魚 ---- */
+function showFish() { mode = 'fish'; tab = 'fish'; camGo('fish'); hush(); fishPanel(); }
+function fishPanel() {
+  if (mode !== 'fish') return;
+  render(tabsHtml() + '<div class="hint">手指<b>按下</b>把紙網伸進水裡，移到金魚底下再<b>放開</b>撈起來。動作太快紙會破！</div>' +
+    '<div style="height:10px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;max-width:420px;margin:0 auto 6px"><i id="netBar" style="display:block;height:100%;width:' + Math.max(0, NET.dur) + '%;background:#7dffb0"></i></div>' +
+    '<div class="stat" style="text-align:center">紙網耐力・這輪 ' + S.fishN + ' / 3 條・許願幣 ' + S.wcoins + ' 枚・累計 ' + S.fishTotal + ' 條</div>' +
+    (NET.broken ? '<div class="row"><button class="btn" data-act="newNet">換一支新紙網</button></div>' : ''));
+}
+
 /* ---- 許願池 ---- */
 var pondWish = '';
 function showPond() {
@@ -2405,15 +2800,11 @@ var ACT = {
       say(canFree() ? '這種話……留到今天最後一個願望再說吧。' : '讓我自由？哼，你還不懂那個代價。多行善、多積陰德、多看幾個願望實現，再來說這句話。', '精靈', false, true);
       return;
     }
-    busy = true;
-    render('<div class="hint">精靈正在掂量這個願望的分量…</div>');
-    say('嗯……讓我掂量掂量。', '精靈', false, true);
-    aiPrice(v).then(function (q) { return q; }, function () { return localPrice(v); }).then(function (q) {
-      q.wish = v; quote = q; busy = false;
-      say(q.speech, '精靈', false, true);
-      showQuote();
-    });
+    poeWish = v; poeTries = 0; startPoeRound();
   },
+  poeAgain: function () { startPoeRound(); },
+  poeSkip: function () { hidePoe(); camGo('genie'); priceWish(poeWish, false); },
+  poeChange: function () { hidePoe(); camGo('genie'); showGenie(true); },
   bargain: function () {
     quote.bargained = true;
     if (quote.currency === 'time') {
@@ -2455,6 +2846,18 @@ var ACT = {
   tBurn: function () { templeBurn(); },
   tBack: function () { showTemple(); },
   tWish: function () { switchTab('wish'); },
+  poeGo: function () { hidePoe(); camGo('genie'); priceWish(poeWish, true); },
+  newNet: function () { newNet(); },
+  skyWrite: function () {
+    for (var i = 0; i < 4; i++) { var el = $('sky' + i); skyTexts[i] = el ? el.value.replace(/^\s+|\s+$/g, '').slice(0, 7) : ''; }
+    if (!skyTexts.join('')) { toast('至少寫一面'); return; }
+    var paid = payPaper(); if (!paid) { toast('金紙不夠了，去善行換一些'); return; }
+    var old = lanMat.map; lanMat.map = makeLanternTex(skyTexts); lanMat.emissiveMap = lanMat.map; lanMat.needsUpdate = true; if (old) old.dispose();
+    SKY.state = 'heat'; SKY.heat = 0; burnSnd('ignite'); toast('燒了 1 疊' + paid + '點火');
+    say('點火了。按住畫面加熱，等熱氣夠了再放手。', '天燈'); skyPanel();
+  },
+  skyRetry: function () { SKY.state = 'heat'; SKY.heat = 0; camGo('sky'); skyPanel(); },
+  skyNew: function () { resetLantern(); skyPanel(); },
   pondReady: function () { var v = ($('pondIn').value || '').replace(/^\s+|\s+$/g, ''); if (!v) { toast('先寫下願望'); return; } pondWish = v; pondPanel(); say(S.pondMiss >= 5 ? '手指往上滑，讓圈圈套住燈口變綠色，再放開。' : '手指往上滑，看準燈口再放開。', '許願池'); },
   pondReset: function () { pondWish = ''; pondPanel(); },
   goHunt: function () { switchTab('hunt'); },
@@ -2569,7 +2972,9 @@ function loop() {
   for (i = 0; i < candles.length; i++) candles[i].scale.setScalar(1 + Math.sin(elapsed * 9 + i * 2) * 0.15);
   waterGroup.userData.water.material.color.setHSL(0.58, 0.5, 0.2 + Math.sin(elapsed * 0.8) * 0.02);
 
-  updatePond(dt, elapsed);
+  updatePond(dt, elapsed); updatePoe(dt);
+  if (camTo === CAM.fish) updateFish(dt, elapsed); else if (ripples.length === 0 && !fishes.length) {}
+  updateSky(dt, elapsed);
   updateParticles(dt); updateFlyers(dt); updateBurners(dt); updateSouls(dt);
   fireAmbient((camTo === CAM.furnace || camTo === CAM.furnaceClose) && (mode === 'burning' || mode === 'temple' || mode === 'offer' || mode === 'result'), dt);
   renderer.render(scene, camera);
@@ -2613,7 +3018,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { get SKY() { return SKY; }, get NET() { return NET; }, fishScreens: function () { return fishes.filter(function (f) { return f.state === 'swim'; }).map(function (f) { var v = f.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
