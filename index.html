@@ -1524,13 +1524,18 @@ cv.addEventListener('pointerdown', function (e) {
   if (mode === 'water') { waterDrag = true; waterAng = null; }
   if (mode === 'pond' && pondWish) { toss = { x0: e.clientX, y0: e.clientY }; }
   if (mode === 'hunt') { toss = { x0: e.clientX, y0: e.clientY, hunt: true }; setAim(e.clientX, e.clientY - 70); }
-  if (mode === 'burning') { if (nearStack(e.clientX, e.clientY)) { stackDrag = true; burnSnd('rustle'); } else bSwipeStart(e.clientX, e.clientY); }
+  if (mode === 'burning') { if (nearStack(e.clientX, e.clientY)) { stackDrag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false }; burnSnd('rustle'); } else bSwipeStart(e.clientX, e.clientY); }
 });
 cv.addEventListener('pointermove', function (e) {
   if (pts[e.pointerId]) { pts[e.pointerId].x = e.clientX; pts[e.pointerId].y = e.clientY; }
   if (pinch && nPts >= 2) { setZoom(pinch.z * pinch.d / ptDist()); return; }
   if (!pointerDown || pinchLock) return;
-  if (stackDrag) { moveStack(e.clientX, e.clientY); return; }
+  if (stackDrag) {   // 移動超過 12px 才算拖曳紙疊；否則視為點一下
+    var mdx = e.clientX - stackDrag.x0, mdy = e.clientY - stackDrag.y0;
+    if (!stackDrag.moved && mdx * mdx + mdy * mdy > 12 * 12) stackDrag.moved = true;
+    if (stackDrag.moved) moveStack(e.clientX, e.clientY);
+    return;
+  }
   if (toss && toss.hunt) { setAim(e.clientX, e.clientY - 70); return; }
   if (toss && !toss.hunt) { tossPreview(e.clientX - toss.x0, e.clientY - toss.y0); return; }
   var dx = e.clientX - lastX, dy = e.clientY - lastY, d = Math.sqrt(dx * dx + dy * dy);
@@ -1565,7 +1570,12 @@ function up(e) {
     else if (tdy < -40 && !pinchLock) tossCoin(tdx, tdy); else if (tossMarker) tossMarker.visible = false;
     toss = null;
   }
-  if (stackDrag) { stackDrag = false; }
+  if (stackDrag) {
+    var sd = stackDrag; stackDrag = false;
+    if (!sd.moved && !pinchLock && mode === 'burning') {   // 點一下紙疊：送一張
+      sendSheet(true);
+    }
+  }
   else if (bSwipe && !pinchLock && mode === 'burning') bSwipeEnd(e.clientX, e.clientY);
   bSwipe = null; pointerDown = false; waterDrag = false;
 }
@@ -1665,7 +1675,7 @@ function bSwipeStart(x, y) { bSwipe = { x0: x, y0: y, x: x, y: y, t0: performanc
 function bSwipeEnd(x, y) {
   var d = bSwipe; bSwipe = null; if (!d) return;
   var dy = y - d.y0, dx = x - d.x0, dt = Math.max(1, performance.now() - d.t0), v = dy / dt;
-  if (dy < -50 || (v < -0.45 && dy < -15) || (Math.abs(dy) < 8 && Math.abs(dx) < 8 && dt < 400)) sendSheet(true);   // 往上滑，或輕點一下
+  if (dy < -50 || (v < -0.45 && dy < -15) || (Math.abs(dy) < 14 && Math.abs(dx) < 14 && dt < 600)) sendSheet(true);   // 往上滑，或輕點一下
 }
 var floatEl = null;
 function floatText(t) {
