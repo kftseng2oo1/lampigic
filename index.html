@@ -197,12 +197,19 @@ function updateHud() {
 }
 
 /* 語音 */
-var zhVoice = null;
+var zhVoice = null, zhMale = false;
+/* 精靈用男聲：先找台灣男聲，再找其他國語男聲，都沒有才用女聲並把音調壓低 */
+var MALE_RE = /male|男|yunjhe|yunxi|yunjian|yunyang|yunxia|yunze|yunfeng|yunhao|yunye|li-?mu|kangkang|zhiwei|han\b|liang|wang|yaoyao_m/i;
 function pickVoice() {
   if (!window.speechSynthesis) return;
-  var vs = speechSynthesis.getVoices();
-  for (var i = 0; i < vs.length; i++) { if (/zh[-_]TW/i.test(vs[i].lang)) { zhVoice = vs[i]; return; } }
-  for (i = 0; i < vs.length; i++) { if (/^zh/i.test(vs[i].lang)) { zhVoice = vs[i]; return; } }
+  var vs = speechSynthesis.getVoices(), i, v, fem = /female|女|xiaoxiao|hsiaochen|hsiaoyu|meijia|tingting|sinji|yu-?shu|huihui|yaoyao|xiaoyi/i;
+  var isM = function (v) { return MALE_RE.test(v.name) && !fem.test(v.name); };
+  var tiers = [function (v) { return /zh[-_]TW/i.test(v.lang) && isM(v); },
+               function (v) { return /^zh/i.test(v.lang) && !/HK|yue/i.test(v.lang) && isM(v); },
+               function (v) { return /zh[-_]TW/i.test(v.lang); },
+               function (v) { return /^zh/i.test(v.lang) && !/HK|yue/i.test(v.lang); },
+               function (v) { return /^zh/i.test(v.lang); }];
+  for (var t = 0; t < tiers.length; t++) for (i = 0; i < vs.length; i++) { v = vs[i]; if (tiers[t](v)) { zhVoice = v; zhMale = t < 2; return; } }
 }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 var speakT;
@@ -211,8 +218,10 @@ function speak(text, solemn) {
   try {
     var go = function () {
       var u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-TW'; if (zhVoice) u.voice = zhVoice;
-      u.rate = solemn ? 0.85 : 1.0; u.pitch = solemn ? 0.9 : 0.75; u.volume = 1;
+      u.lang = zhVoice ? zhVoice.lang : 'zh-TW'; if (zhVoice) u.voice = zhVoice;
+      u.rate = solemn ? 0.85 : 0.95;
+      u.pitch = zhMale ? (solemn ? 0.85 : 0.8) : (solemn ? 0.55 : 0.5);   // 找不到男聲時，女聲壓低音調當男聲
+      u.volume = 1;
       speechSynthesis.speak(u);
     };
     clearTimeout(speakT);
@@ -3195,7 +3204,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { knobScreen: function () { return knobScreen(); }, simPin: function (n) { var tot = 0, hits = 0; for (var i = 0; i < n; i++) { var b = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 1.6 + (0.5 + Math.random() * 0.5) * 2.6, inLane: true }; for (var k = 0; k < 4000; k++) { pinStep(b, 0.004); var got = false; if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) { var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) { tot += o.p; hits++; got = true; break; } } if (got || b.y < -BH + 0.05) break; } } return [hits / n, tot / n]; }, setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get PB() { return PB; }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { voiceTest: function (list) { speechSynthesis.getVoices = function () { return list; }; pickVoice(); return [zhVoice && zhVoice.name, zhMale]; }, knobScreen: function () { return knobScreen(); }, simPin: function (n) { var tot = 0, hits = 0; for (var i = 0; i < n; i++) { var b = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 1.6 + (0.5 + Math.random() * 0.5) * 2.6, inLane: true }; for (var k = 0; k < 4000; k++) { pinStep(b, 0.004); var got = false; if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) { var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) { tot += o.p; hits++; got = true; break; } } if (got || b.y < -BH + 0.05) break; } } return [hits / n, tot / n]; }, setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get PB() { return PB; }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
