@@ -2485,11 +2485,11 @@ function showQuote() {
   if (q.meritOnly) {
     h += '<div class="price">需要陰德 ' + q.meritNeed + ' 點</div><div>你目前的陰德：' + S.merit + '</div></div>';
     h += '<div class="row">' + (S.merit >= q.meritNeed ? '<button class="btn" data-act="payMerit">以陰德兌換</button>' : '<button class="btn" data-act="goWater">去口湖牽水狀</button>') +
-      '<button class="btn ghost" data-act="cancel">換個願望</button></div>';
+      '' + (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價（擲筊）</button>') + '<button class="btn ghost" data-act="cancel">換個願望</button></div>';
   } else if (q.currency === 'time') {
     h += '<div class="price">等待 ' + q.hours + ' 小時</div><div class="stat">答應後願望先封進燈裡，時間到才揭曉。中途催促，願望只會照字面實現。</div></div>';
     h += '<div class="row"><button class="btn" data-act="waitTime">願意等待</button>' +
-      (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價</button>') +
+      (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價（擲筊）</button>') +
       '<button class="btn ghost" data-act="cancel">放棄</button></div>';
   } else if (q.currency === 'memory') {
     var have = S.memories.length;
@@ -2501,7 +2501,7 @@ function showQuote() {
     h += '<div class="price">' + PAPER[q.paper].name + ' ' + q.amount + ' 疊</div>' +
       '<div class="stat">你有 ' + PAPER[q.paper].name + ' ' + S.papers[q.paper] + ' 疊（一疊 50 張）；其他金紙也可湊數（打八折）</div></div>';
     h += '<div class="row"><button class="btn" data-act="toOffer">準備敬獻</button>' +
-      (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價</button>') +
+      (q.bargained ? '' : '<button class="btn ghost" data-act="bargain">討價還價（擲筊）</button>') +
       '<button class="btn ghost" data-act="cancel">放棄</button></div>';
   }
   render(h);
@@ -2824,36 +2824,43 @@ $('panel').addEventListener('focusin', function (e) { var id = e.target && e.tar
 
 /* ---- 擲筊問精靈 ---- */
 var poeWish = '', poeTries = 0;
-function startPoeRound() {
-  if (busy) return;
+function quotePriceText(q) { return q.currency === 'time' ? '等待 ' + q.hours + ' 小時' : q.meritOnly ? '陰德 ' + q.meritNeed + ' 點' : PAPER[q.paper].name + ' ' + q.amount + ' 疊'; }
+function startPoeRound() {   // 討價還價：擲筊決定
+  if (busy || !quote) return;
   busy = true; poeTries++; mode = 'poe';
-  render('<div class="hint">擲筊問精靈：「' + esc(poeWish) + '」可以嗎？</div>');
-  say('擲筊問問看，看我肯不肯。', '精靈');
+  render('<div class="hint">擲筊殺價：「' + esc(quote.wish) + '」　原價 ' + quotePriceText(quote) + '</div>');
   throwPoe(function (r) {
     busy = false;
+    var q = quote, before = quotePriceText(q);
     if (r === 'holy') {
-      say('聖筊！一正一反，精靈點頭了。看在神明同意的份上，開價打八折。', '精靈', false, true);
-      render('<div class="quote" style="text-align:center"><div class="price">聖筊</div><div>一正一反，精靈同意，開價打八折。</div></div><div class="row"><button class="btn" data-act="poeGo">請精靈開價</button></div>');
+      q.bargained = true; q.poe = true;
+      if (q.currency === 'time') q.hours = Math.max(1, Math.ceil(q.hours * 0.8));
+      else if (q.meritOnly) q.meritNeed = Math.max(1, Math.ceil(q.meritNeed * 0.8));
+      else q.amount = Math.max(1, Math.ceil(q.amount * 0.8));
+      say('聖筊！一正一反，神明點頭了。好吧好吧，算你便宜：' + quotePriceText(q) + '。', '精靈', false, true);
+      render('<div class="quote" style="text-align:center"><div class="price">聖筊</div><div>一正一反，殺價成功<br><s style="opacity:.6">' + before + '</s> → <b>' + quotePriceText(q) + '</b></div></div><div class="row"><button class="btn" data-act="poeBack">回到報價</button></div>');
     } else if (r === 'laugh') {
-      say('笑筊！兩個平面都朝上……哈哈哈，你這願望讓我笑了。要再擲一次嗎？', '精靈', false, true);
-      render('<div class="quote" style="text-align:center"><div class="price">笑筊</div><div>兩面朝上，精靈在笑，意思還不明。</div></div><div class="row">' +
-        (poeTries < 3 ? '<button class="btn" data-act="poeAgain">再擲一次（' + poeTries + ' / 3）</button>' : '') + '<button class="btn ghost" data-act="poeSkip">直接許願（不打折）</button></div>');
+      say('笑筊！兩個平面都朝上……哈哈，神明在笑你殺價。' + (poeTries < 3 ? '要再擲一次嗎？' : '不擲了，照原價。'), '精靈', false, true);
+      if (poeTries >= 3) q.bargained = true;
+      render('<div class="quote" style="text-align:center"><div class="price">笑筊</div><div>兩面朝上，神明在笑，意思還不明。<br>價錢不變：' + before + '</div></div><div class="row">' +
+        (poeTries < 3 ? '<button class="btn" data-act="poeAgain">再擲一次（' + poeTries + ' / 3）</button><button class="btn ghost" data-act="poeKeep">算了，照原價</button>' : '<button class="btn" data-act="poeBack">回到報價</button>') + '</div>');
     } else {
-      say('陰筊。兩面都蓋著……精靈搖頭，這個願望不行。換一個吧。', '精靈', false, true);
-      render('<div class="quote" style="text-align:center"><div class="price">陰筊</div><div>兩面朝下，精靈不同意這個願望。</div></div><div class="row"><button class="btn" data-act="poeChange">換個願望</button></div>');
+      q.bargained = true; S.mood = clamp(S.mood - 1, 0, 10); save(); updateHud();
+      if (q.currency === 'time') q.hours += 2;
+      else if (q.meritOnly) q.meritNeed += 1;
+      else q.amount += 1;
+      say('陰筊。兩面都蓋著……神明不准你殺價。價錢反而漲了：' + quotePriceText(q) + '。', '精靈', false, true);
+      render('<div class="quote" style="text-align:center"><div class="price">陰筊</div><div>兩面朝下，殺價失敗，價錢上漲<br><s style="opacity:.6">' + before + '</s> → <b>' + quotePriceText(q) + '</b></div></div><div class="row"><button class="btn" data-act="poeBack">回到報價</button></div>');
     }
   });
 }
-function priceWish(v, holy) {
+function priceWish(v) {
   busy = true; mode = 'genie';
   render('<div class="hint">精靈正在掂量這個願望的分量…</div>');
   say('嗯……讓我掂量掂量。', '精靈', false, true);
   aiPrice(v).then(function (q) { return q; }, function () { return localPrice(v); }).then(function (q) {
     q.wish = v; quote = q; busy = false;
-    if (holy) {   // 聖筊八折
-      q.amount = Math.max(1, Math.ceil(q.amount * 0.8)); q.hours = Math.max(1, Math.ceil(q.hours * 0.8)); q.meritNeed = Math.max(1, Math.ceil((q.meritNeed || 0) * 0.8)); q.poe = true;
-      say(q.speech + '（聖筊，打八折。）', '精靈', false, true);
-    } else say(q.speech, '精靈', false, true);
+    say(q.speech, '精靈', false, true);
     showQuote();
   });
 }
@@ -2987,28 +2994,12 @@ var ACT = {
       say(canFree() ? '這種話……留到今天最後一個願望再說吧。' : '讓我自由？哼，你還不懂那個代價。多行善、多積陰德、多看幾個願望實現，再來說這句話。', '精靈', false, true);
       return;
     }
-    poeWish = v; poeTries = 0; startPoeRound();
+    priceWish(v);
   },
+  bargain: function () { if (busy || !quote || quote.bargained) return; poeTries = 0; say('想殺價？那就擲筊問神明，聖筊我就讓。', '精靈'); setTimeout(startPoeRound, 900); },
   poeAgain: function () { startPoeRound(); },
-  poeSkip: function () { hidePoe(); camGo('genie'); priceWish(poeWish, false); },
-  poeChange: function () { hidePoe(); camGo('genie'); showGenie(true); },
-  bargain: function () {
-    quote.bargained = true;
-    if (quote.currency === 'time') {
-      if (Math.random() < 0.25 + S.mood * 0.05) { quote.hours = Math.max(1, Math.floor(quote.hours * 0.7)); say('急性子……好吧，' + quote.hours + ' 小時。', '精靈', false, true); }
-      else { quote.hours += 2; S.mood = clamp(S.mood - 1, 0, 10); save(); updateHud(); say('緣分是能討價的嗎？再加兩小時：' + quote.hours + ' 小時。', '精靈', false, true); }
-      showQuote(); return;
-    }
-    var chance = 0.25 + S.mood * 0.05;
-    if (Math.random() < chance) {
-      quote.amount = Math.max(1, Math.floor(quote.amount * 0.8));
-      say('哼……看在你誠懇的份上，算你便宜一點：' + PAPER[quote.paper].name + ' ' + quote.amount + ' 疊。', '精靈', false, true);
-    } else {
-      quote.amount += 1; S.mood = clamp(S.mood - 1, 0, 10); save(); updateHud();
-      say('討價還價？價錢漲了，' + PAPER[quote.paper].name + ' ' + quote.amount + ' 疊。', '精靈', false, true);
-    }
-    showQuote();
-  },
+  poeKeep: function () { hidePoe(); camGo('genie'); quote.bargained = true; say('不擲了？那就照原價。', '精靈'); showQuote(); },
+  poeBack: function () { hidePoe(); camGo('genie'); showQuote(); },
   cancel: function () { quote = null; showGenie(true); say('想清楚再來。', '精靈'); },
   toOffer: function () { offer = newOffer(); showOffer(); },
   backQuote: function () { camGo('genie'); showQuote(); },
@@ -3033,7 +3024,6 @@ var ACT = {
   tBurn: function () { templeBurn(); },
   tBack: function () { showTemple(); },
   tWish: function () { switchTab('wish'); },
-  poeGo: function () { hidePoe(); camGo('genie'); priceWish(poeWish, true); },
   pinAgain: function () { pinReset(); pinPanel(); },
   skyWrite: function () {
     for (var i = 0; i < 4; i++) { var el = $('sky' + i); skyTexts[i] = el ? el.value.replace(/^\s+|\s+$/g, '').slice(0, 7) : ''; }
