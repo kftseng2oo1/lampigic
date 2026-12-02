@@ -213,7 +213,46 @@ function pickVoice() {
 }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 var speakT;
+/* 精靈男聲：用 arcar /tts 的台灣腔男聲（雲哲，跟阿公說故事同一套），連不上才退回手機內建語音 */
+var TTS_URL = 'https://arcar.kftseng2oo1.workers.dev/tts';
+var ttsCache = {}, ttsKeys = [], ttsSeq = 0, ttsSrc = null, ttsFail = 0;
+function stopSpeak() {
+  ttsSeq++;
+  if (ttsSrc) { try { ttsSrc.stop(); } catch (e) {} ttsSrc = null; }
+  clearTimeout(speakT);
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+}
+function playTtsBuf(buf) {
+  var ac = burnAC(); if (!ac) return false;
+  var src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 1.1;
+  src.buffer = buf; src.connect(g); g.connect(ac.destination); src.start(0); ttsSrc = src;
+  src.onended = function () { if (ttsSrc === src) ttsSrc = null; };
+  return true;
+}
 function speak(text, solemn) {
+  if (!S.voice || !text) return;
+  stopSpeak();
+  var my = ttsSeq, key = (solemn ? 's|' : 'n|') + text;
+  if (ttsCache[key]) { if (!playTtsBuf(ttsCache[key])) speakLocal(text, solemn); return; }
+  if (ttsFail >= 3 || !window.fetch) { speakLocal(text, solemn); return; }   // 連續失敗就先用手機語音
+  var done = false, t0 = setTimeout(function () { if (!done) { done = true; if (my === ttsSeq) speakLocal(text, solemn); } }, 6000);
+  fetch(TTS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, voice: 'male', rate: solemn ? -15 : -5 }) })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    .then(function (ab) {
+      var ac = burnAC(); if (!ac) throw new Error('no audio');
+      return new Promise(function (ok, bad) { ac.decodeAudioData(ab, ok, bad); });
+    })
+    .then(function (buf) {
+      ttsFail = 0; ttsCache[key] = buf; ttsKeys.push(key); if (ttsKeys.length > 40) delete ttsCache[ttsKeys.shift()];
+      if (done) return; done = true; clearTimeout(t0);
+      if (my === ttsSeq && !playTtsBuf(buf)) speakLocal(text, solemn);
+    })['catch'](function () {
+      ttsFail++;
+      if (done) return; done = true; clearTimeout(t0);
+      if (my === ttsSeq) speakLocal(text, solemn);
+    });
+}
+function speakLocal(text, solemn) {
   if (!S.voice || !window.speechSynthesis) return;
   try {
     var go = function () {
@@ -272,7 +311,7 @@ function say(text, who, solemn, stay, mute) {
   $('bWho').textContent = who || '精靈';
   $('bText').textContent = text;
   $('bubble').className = 'show' + (solemn ? ' solemn' : '');
-  if (mute) { if (window.speechSynthesis) speechSynthesis.cancel(); } else speak(text, solemn);
+  if (mute) stopSpeak(); else speak(text, solemn);
   clearTimeout(bubbleT);
   var ms = clamp(3500 + String(text).length * 110, 3500, 9000);   // 依字數幾秒後自動消失
   bubbleT = setTimeout(function () { $('bubble').className = solemn ? 'solemn' : ''; }, ms);
@@ -2335,7 +2374,7 @@ $('panel').addEventListener('click', function (e) {
 });
 $('btnVoice').addEventListener('click', function () {
   S.voice = !S.voice; save(); updateHud();
-  if (!S.voice && window.speechSynthesis) speechSynthesis.cancel();
+  if (!S.voice) stopSpeak();
 });
 
 function switchTab(t) {
