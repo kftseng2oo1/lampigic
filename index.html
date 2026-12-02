@@ -83,10 +83,11 @@ background:#e8c16a;color:#2a1a40;font-family:inherit}
 .deed button{margin-left:auto;padding:6px 12px;border-radius:8px;border:0;background:#e8c16a;color:#2a1a40;font-weight:600;font-family:inherit}
 .deed button:disabled{background:#555;color:#aaa}
 .lore{font-size:calc(14px * var(--fs, 1));line-height:1.7;color:#d6e0ea;background:rgba(40,70,100,.25);border-radius:12px;padding:10px 12px}
-#zoomCtl{position:fixed;right:10px;bottom:40%;display:flex;flex-direction:row;gap:8px;z-index:8;transition:bottom .2s}
-#zoomCtl button{width:42px;height:42px;border-radius:50%;border:1px solid rgba(232,193,106,.5);background:rgba(20,12,44,.75);color:#f3c96b;font-size:calc(22px * var(--fs, 1));line-height:1;padding:0;font-family:inherit}
+#zoomCtl{display:flex;flex-direction:row;gap:6px;align-items:center;pointer-events:auto}
+#zoomCtl button{min-width:32px;height:30px;border-radius:999px;border:1px solid rgba(232,193,106,.35);background:rgba(20,12,44,.72);color:#f3c96b;font-size:calc(17px * min(var(--fs, 1), 1.2));line-height:1;padding:0 8px;font-family:inherit;pointer-events:auto}
 #zoomCtl button:active{background:#e8c16a;color:#2a1a40}
-#zoomCtl #zReset{font-size:calc(16px * var(--fs, 1))}
+#zoomCtl #zReset{font-size:calc(13px * min(var(--fs, 1), 1.2))}
+#btnVoice{height:30px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 50%);transform:translateX(-50%);
 background:rgba(0,0,0,.78);color:#fff;padding:10px 16px;border-radius:12px;font-size:calc(15px * var(--fs, 1));opacity:0;
 transition:opacity .3s;pointer-events:none;z-index:9;text-align:center;max-width:80vw}
@@ -103,9 +104,8 @@ transition:opacity .3s;pointer-events:none;z-index:9;text-align:center;max-width
   <span class="chip">精靈 <b id="hMood">平和</b></span>
   <span class="chip">今日願望 <b id="hWish">0/3</b></span>
   <span class="spacer"></span>
-  <button class="iconbtn" id="btnVoice">🔊</button>
+  <div id="zoomCtl"><button id="zIn" aria-label="放大">＋</button><button id="zOut" aria-label="縮小">－</button><button id="zReset" aria-label="復原">⟲</button><button class="iconbtn" id="btnVoice">🔊</button></div>
 </div>
-<div id="zoomCtl"><button id="zIn" aria-label="放大">＋</button><button id="zOut" aria-label="縮小">－</button><button id="zReset" aria-label="復原">⟲</button></div>
 <div id="bubble"><div class="who" id="bWho">精靈</div><div id="bText"></div></div>
 <div class="panel" id="panel"></div>
 <div id="toast"></div>
@@ -2307,7 +2307,6 @@ function render(html) {
 function placeZoom() {
   var pn = $('panel'), z = $('zoomCtl');
   if (!pn || !z) return;
-  z.style.bottom = (pn.offsetHeight + 6) + 'px';
 }
 setInterval(placeZoom, 600);
 function tabsHtml() {
