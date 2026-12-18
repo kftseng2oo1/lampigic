@@ -150,7 +150,7 @@ function freshSave() {
     merit: 0, mood: 5, day: '', wishesToday: 0, waterToday: 0,
     deeds: [], codex: [], giftDay: '', voice: true,
     memories: [], pending: [], memDay: '', endings: 0,
-    wcoins: 3, igu: 0, iguTotal: 0, pondWins: 0, coinGift3: 1, pondMiss: 0, fishN: 0, fishTotal: 0, skyN: 0
+    wcoins: 3, igu: 0, iguTotal: 0, pondWins: 0, coinGift3: 1, pondMiss: 0, fishN: 0, fishTotal: 0, skyN: 0, iguFor: 'coin'
   };
 }
 var S;
@@ -1307,7 +1307,13 @@ function updateHunt(dt) {
 function caughtOne(ig) {
   S.igu += 1; S.iguTotal += 1; burnSnd('rustle'); haptic(20);
   floatText('捕獲 +1');
-  if (S.igu >= 5) { S.igu -= 5; S.wcoins += 1; updateCoinRow(); setTimeout(function () { floatText('換得許願幣 1 枚'); sfxFanfare(false); }, 600); }
+  if (S.igu >= 5) {
+    S.igu -= 5;
+    if (S.iguFor === 'paper') {   // 換一組金紙：刈金 2、福金 2、銀紙 1
+      S.papers.ge += 2; S.papers.fu += 2; S.papers.yin += 1; updateHud();
+      setTimeout(function () { floatText('換得金紙 5 疊'); sfxFanfare(false); }, 600);
+    } else { S.wcoins += 1; updateCoinRow(); setTimeout(function () { floatText('換得許願幣 1 枚'); sfxFanfare(false); }, 600); }
+  }
   save(); if (mode === 'hunt') huntPanel();
 }
 var bullets = [], lastShot = 0;
@@ -2709,7 +2715,9 @@ function showTemple() {
       '<div class="pm"><button data-act="tDec" data-arg="' + k + '">−</button><button data-act="tInc" data-arg="' + k + '">+</button></div></div>';
   }
   var n = 0; for (k in tSel) n += tSel[k];
-  render(h + '</div><div class="row"><button class="btn red" data-act="tBurn"' + (n ? '' : ' disabled') + '>開始燒（' + n + ' 疊・' + n * 50 + ' 張）</button></div>');
+  var empty = paperTotal() === 0;
+  render(h + '</div>' + (empty ? '<div class="hint" style="color:#f3c96b">紙錢燒完了，去抓綠鬣蜥補充吧！</div>' : '') +
+    '<div class="row"><button class="btn red" data-act="tBurn"' + (n ? '' : ' disabled') + '>開始燒（' + n + ' 疊・' + n * 50 + ' 張）</button><button class="btn' + (empty ? '' : ' ghost') + '" data-act="goHuntPaper">抓綠鬣蜥補金紙</button></div>');
 }
 function templeBurn() {
   var sel = tSel, k, gold = 0, n = 0;
@@ -2971,11 +2979,13 @@ function pondPanel() {
   }
   render(h);
 }
+function paperTotal() { var n = 0; for (var k in S.papers) n += S.papers[k]; return n; }
 function showHunt() { mode = 'hunt'; tab = 'hunt'; camGo('hunt'); hush(); huntPanel(); setTimeout(function () { gunShow(true); }, 50); }
 function huntPanel() {
   render(tabsHtml() + '<div class="lore" style="background:rgba(40,110,50,.25)">綠鬣蜥是外來入侵種，從屏東一路擴散到雲林、台中，啃食農作物。<b>手指拖動十字準心</b>對準樹上的綠鬣蜥，放開就開槍；打下來掉進網子就算捕獲。</div>' +
-    '<div class="stat" style="text-align:center">這輪 ' + S.igu + ' / 5 隻・許願幣 ' + S.wcoins + ' 枚・累計捕獲 ' + S.iguTotal + ' 隻</div>' +
-    '<div class="row"><button class="btn ghost" data-act="backPond">回許願池投幣</button></div>');
+    '<div class="cxf" style="justify-content:center;padding-top:6px"><button class="' + (S.iguFor !== 'paper' ? 'on' : '') + '" data-act="iguFor" data-arg="coin">換許願幣（5 隻 1 枚）</button><button class="' + (S.iguFor === 'paper' ? 'on' : '') + '" data-act="iguFor" data-arg="paper">換金紙（5 隻 5 疊）</button></div>' +
+    '<div class="stat" style="text-align:center">這輪 ' + S.igu + ' / 5 隻・' + (S.iguFor === 'paper' ? '金紙 ' + paperTotal() + ' 疊' : '許願幣 ' + S.wcoins + ' 枚') + '・累計捕獲 ' + S.iguTotal + ' 隻</div>' +
+    '<div class="row">' + (S.iguFor === 'paper' ? '<button class="btn ghost" data-act="backTemple">回金爐燒紙</button>' : '<button class="btn ghost" data-act="backPond">回許願池投幣</button>') + '</div>');
   gunShow(true);
 }
 
@@ -3075,7 +3085,7 @@ var ACT = {
   skyWrite: function () {
     for (var i = 0; i < 4; i++) { var el = $('sky' + i); skyTexts[i] = el ? el.value.replace(/^\s+|\s+$/g, '').slice(0, 7) : ''; }
     if (!skyTexts.join('')) { toast('至少寫一面'); return; }
-    var paid = payPaper(); if (!paid) { toast('金紙不夠了，去善行換一些'); return; }
+    var paid = payPaper(); if (!paid) { toast('金紙不夠了，去抓綠鬣蜥或做善行補充'); return; }
     var old = lanMat.map; lanMat.map = makeLanternTex(skyTexts); lanMat.emissiveMap = lanMat.map; lanMat.needsUpdate = true; if (old) old.dispose();
     SKY.state = 'heat'; SKY.heat = 0; burnSnd('ignite'); toast('燒了 1 疊' + paid + '點火');
     say('點火了。按住畫面加熱，等熱氣夠了再放手。', '天燈'); skyPanel();
@@ -3084,7 +3094,10 @@ var ACT = {
   skyNew: function () { resetLantern(); skyPanel(); },
   pondReady: function () { var v = ($('pondIn').value || '').replace(/^\s+|\s+$/g, ''); if (!v) { toast('先寫下願望'); return; } pondWish = v; pondPanel(); say(S.pondMiss >= 5 ? '手指往上滑，讓圈圈套住燈口變綠色，再放開。' : '手指往上滑，看準燈口再放開。', '許願池'); },
   pondReset: function () { pondWish = ''; pondPanel(); },
-  goHunt: function () { switchTab('hunt'); },
+  goHunt: function () { S.iguFor = 'coin'; save(); switchTab('hunt'); },
+  goHuntPaper: function () { S.iguFor = 'paper'; save(); switchTab('hunt'); },
+  iguFor: function (a) { S.iguFor = a; save(); huntPanel(); },
+  backTemple: function () { switchTab('temple'); },
   backPond: function () { switchTab('pond'); },
   waitTime: function () {
     var q = quote;
@@ -3243,7 +3256,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 $('loading').style.display = 'none';
 loop();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__lamp = { voiceTest: function (list) { speechSynthesis.getVoices = function () { return list; }; pickVoice(); return [zhVoice && zhVoice.name, zhMale]; }, knobScreen: function () { return knobScreen(); }, simPin: function (n) { var tot = 0, hits = 0; for (var i = 0; i < n; i++) { var b = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 1.6 + (0.5 + Math.random() * 0.5) * 2.6, inLane: true }; for (var k = 0; k < 4000; k++) { pinStep(b, 0.004); var got = false; if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) { var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) { tot += o.p; hits++; got = true; break; } } if (got || b.y < -BH + 0.05) break; } } return [hits / n, tot / n]; }, setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get PB() { return PB; }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
+window.__lamp = { caughtOne: function () { caughtOne({}); }, voiceTest: function (list) { speechSynthesis.getVoices = function () { return list; }; pickVoice(); return [zhVoice && zhVoice.name, zhMale]; }, knobScreen: function () { return knobScreen(); }, simPin: function (n) { var tot = 0, hits = 0; for (var i = 0; i < n; i++) { var b = { x: (LANE_X + BW) / 2, y: -BH + 0.06, vx: 0, vy: 1.6 + (0.5 + Math.random() * 0.5) * 2.6, inLane: true }; for (var k = 0; k < 4000; k++) { pinStep(b, 0.004); var got = false; if (!b.inLane) for (var hh = 0; hh < HOLES.length; hh++) { var o = HOLES[hh]; if (Math.hypot(b.x - o.x, b.y - o.y) < 0.045 && Math.hypot(b.vx, b.vy) < 2.6) { tot += o.p; hits++; got = true; break; } } if (got || b.y < -BH + 0.05) break; } } return [hits / n, tot / n]; }, setHeat: function (h) { SKY.heat = h; }, release: function () { releaseLantern(); }, burnUp: function () { burnUp(); }, lanInfo: function () { return [lantern.rotation.y, lanRotTarget, SKY.state, !!skyRot, mode]; }, setLanRot: function (r) { lanRotTarget = r; }, focusSky: function (j) { lanRotTarget = lanFaceRot(j); }, get SKY() { return SKY; }, get PB() { return PB; }, get selCoin() { return selCoin; }, coinScreens: function () { return coinRow.map(function (c) { var v = c.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, camInfo: function () { return [camera.position.toArray(), camLook.toArray(), camT, zoomCur, autoFit]; }, peekIguana: function () { var a = makeIguana(false), b = makeIguana(true); a.position.set(POND_X + 8, 1, 3); a.rotation.y = 0.5; b.position.set(POND_X + 8.9, 1, 2.6); b.rotation.y = 2.4; scene.add(a); scene.add(b); CAM.peek = { p: new THREE.Vector3(POND_X + 8.5, 2.0, 5.6), l: new THREE.Vector3(POND_X + 8.45, 1.05, 2.8) }; camGo('peek'); gunShow(false); }, get aim() { return aim; }, pondMouthScreen: function () { var v = pondMouth().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, iguScreens: function () { return iguanas.filter(function (i) { return i.state === 'idle'; }).map(function (i) { var v = i.m.position.clone().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }); }, tossLanding: function (x, y) { return tossLanding(x, y); }, celebrate: function (k, c) { celebrate(k, c); }, get conv() { return !!conv; }, stackXZ: function () { return [STACK_BASE.x, STACK_BASE.z]; }, sfxSummon: sfxSummon, get audioUnlocked() { return audioUnlocked; }, S: S, ACT: ACT, checkPending: checkPending, save: save, get mode() { return mode; }, get zoom() { return zoomTarget; }, stackScreen: function () { var v = stackTopWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, mouthScreen: function () { var v = furnaceMouthWorld().project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }, forceRub: function () { rub = RUB_NEED; onRub(); }, localPrice: localPrice };
 })();
 </script>
 </body>
